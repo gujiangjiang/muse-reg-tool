@@ -1,10 +1,10 @@
-# ChatGPT 纯协议注册（Outlook 邮箱版）依赖
+# Muse Reg Tool 运行依赖（Python 3.10+）
 
-# HTTP 客户端 + TLS 指纹模拟（Cloudflare 绕过的关键）
-curl-cffi>=0.7.0
-requests>=2.31.0
+# HTTP 客户端；使用已验证支持 chrome142 的 curl-cffi 版本
+curl-cffi>=0.17.0,<1
+requests[socks]>=2.31.0,<3
 
-# WebUI（可选；只跑 register_outlook.py 命令行不需要）
-fastapi>=0.110.0
-uvicorn[standard]>=0.27.0
-pydantic>=2.5.0
+# FastAPI 管理控制台
+fastapi>=0.110.0,<1
+uvicorn[standard]>=0.27.0,<1
+pydantic>=2.5.0,<3
