@@ -29,29 +29,36 @@ DEFAULT_MAIL_SOURCE = "icloud_relay"
 _tls = threading.local()
 _all_conns: list[sqlite3.Connection] = []
 _conn_pool_lock = threading.Lock()
+_conn_generation = 0
 
 
 def _conn() -> sqlite3.Connection:
     target = str(DB_PATH)
-    cache: dict = getattr(_tls, "conns", None)
-    if cache is None:
-        cache = {}
-        _tls.conns = cache
-    con = cache.get(target)
-    if con is None:
-        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-        con = sqlite3.connect(target, check_same_thread=False, timeout=30)
-        con.row_factory = sqlite3.Row
-        con.execute("PRAGMA journal_mode=WAL")
-        cache[target] = con
-        with _conn_pool_lock:
+    with _conn_pool_lock:
+        if getattr(_tls, "generation", -1) != _conn_generation:
+            _tls.conns = {}
+            _tls.generation = _conn_generation
+        cache = _tls.conns
+        con = cache.get(target)
+        if con is None:
+            DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+            con = sqlite3.connect(target, check_same_thread=False, timeout=30)
+            con.row_factory = sqlite3.Row
+            try:
+                con.execute("PRAGMA journal_mode=WAL")
+            except Exception:
+                con.close()
+                raise
+            cache[target] = con
             _all_conns.append(con)
-    return con
+        return con
 
 
 def close_connections() -> None:
     """关闭所有线程缓存的 SQLite 连接（供测试清理或退出时释放 Windows 文件句柄）。"""
+    global _conn_generation
     with _conn_pool_lock:
+        _conn_generation += 1
         conns = list(_all_conns)
         _all_conns.clear()
     for c in conns:
