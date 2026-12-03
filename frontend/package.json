@@ -1,6 +1,6 @@
 {
   "name": "muse-register-webui",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "private": true,
   "type": "module",
   "description": "Muse.ai 批量自动注册与邀请码裂变控制台 (Vue3 + Element Plus)",
