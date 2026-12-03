@@ -6,7 +6,7 @@
 - [使用流程](#使用流程)
 - [数据目录与配置](#数据目录与配置)
 - [开发与验收](#开发与验收)
-- [项目结构](#项目结构)
+- [项目结构](../README.md#项目结构)
 
 下方终端命令默认在项目根目录执行。
 
@@ -151,48 +151,3 @@ npm run build
 生产构建会更新 `frontend/dist/`，前端源码及对应构建资源应一起提交。开发模式可用 `npm run dev`，默认地址为 `http://127.0.0.1:5667/static/`，`/api` 转发到本地 8766 端口。
 
 GitHub Actions 会执行 Python 3.10 / 3.12 / 3.13 离线测试、前端测试和构建资源一致性检查。维护与提交规范见 [AGENTS.md](../AGENTS.md)，版本变化见 [changelog.md](changelog.md)。
-
-## 项目结构
-
-```text
-.
-├── backend/                      # Python 后端
-│   ├── core/config.py            # 全局配置
-│   ├── integrations/icloud.py    # 本地 iCloud 集成
-│   ├── mail/
-│   │   ├── compat/               # 旧邮箱入口的兼容封装
-│   │   └── providers/            # Outlook / iCloud / Cloudflare Provider
-│   ├── network/                  # fingerprint.py / http_client.py
-│   ├── paths.py                  # 源码、静态资源及运行数据路径
-│   ├── protocol/musepy/          # Muse 协议、验证码、事件与批量执行
-│   ├── registration/flow.py      # 单账号注册业务流程
-│   └── webui/                    # FastAPI、SQLite、任务控制器与 SSE
-├── frontend/                     # 独立 Vue 前端工程
-│   ├── src/                      # 页面、组件、状态与 API
-│   ├── test/                     # 前端单元测试
-│   └── dist/                     # 后端托管的生产构建资源
-├── scripts/                      # 服务启动与维护入口
-│   ├── import_icloud.py          # 可选的 iCloud 同步命令
-│   ├── start_webui.py            # WebUI 启动器
-│   ├── macos/start.command       # macOS 双击启动入口
-│   └── windows/                  # Windows 启停脚本
-├── tests/
-│   ├── integration/              # 数据库、API 和跨模块离线测试
-│   └── unit/                     # 协议与调度测试
-├── requirements/                 # runtime.txt / dev.txt
-├── docs/
-│   ├── guide.md                  # 使用与开发指南
-│   └── changelog.md              # 版本变更记录
-├── var/                          # 本地运行数据（运行时创建，Git 忽略）
-│   ├── webui.db                   # SQLite 数据库
-│   ├── logs/                     # 任务日志
-│   └── exports/                  # iCloud 密钥导出
-├── .github/workflows/            # CI 验收配置
-├── .gitignore
-├── AGENTS.md
-├── LICENSE
-├── README.md
-└── pytest.ini
-```
-
-后端源码统一放在根目录 `backend/`，与 `frontend/` 对应，Python 包导入名为 `backend`。启动入口为 `scripts/start_webui.py`，本地 iCloud 同步入口为 `scripts/import_icloud.py`；前后端源码、构建输出和运行数据各自独立存放。
