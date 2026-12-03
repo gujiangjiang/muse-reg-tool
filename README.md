@@ -1,6 +1,6 @@
 # Muse Reg Tool
 
-[![版本](https://img.shields.io/badge/version-2.2.1-blue)](changelog.md)
+[![版本](https://img.shields.io/badge/version-2.3.0-blue)](changelog.md)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](requirements/runtime.txt)
 [![许可证](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 

@@ -2,6 +2,21 @@
 
 版本号以 `frontend/package.json` 为准。
 
+## 2.3.0（2026-12-04）
+
+### 项目结构重构
+
+- 将 Python 后端整理为 `src/muse_reg/` 包，按核心配置、网络、协议、邮箱、注册、集成和 WebUI 后端分层。
+- 将 Vue 源码与生产构建资源拆分到 `frontend/src/` 和 `frontend/dist/`；测试按单元与集成场景归类，启动及同步命令移入 `scripts/`，依赖清单归入 `requirements/`。
+- 更新包导入、FastAPI 静态资源路径、Windows 启停脚本、pytest 和 GitHub Actions 配置，并重写 README 目录树及启动说明。
+- 新运行数据默认集中到 `var/`；兼容已有 `webui/` 数据、日志和 iCloud 导出位置，不会自动移动本地数据。
+
+### 离线验收
+
+- Python 3.12：60 项离线测试通过。
+- Node.js 22：4 项前端测试通过；生产构建与已提交 `frontend/dist/` 一致。
+- 服务启动、iCloud 同步命令帮助入口、独立冒烟入口及依赖清单离线检查通过；测试使用临时数据库和 mock 网络。
+
 ## 2.2.1（2026-12-04）
 
 ### 文档维护
