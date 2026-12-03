@@ -1,0 +1,5 @@
+-r runtime.txt
+
+# TestClient 所需的 HTTP 传输与离线场景收集器
+httpx>=0.27.0,<1
+pytest>=8.0.0,<10

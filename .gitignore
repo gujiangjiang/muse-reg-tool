@@ -1,5 +1,8 @@
 # ──────────────── 敏感数据（绝对不能提交！）────────────────
 # 注册后的账号凭证 / 接码号池 / OTP 日志
+# 新版运行数据集中保存在 var/。
+/var/
+# 兼容迁移前遗留的运行数据位置。
 webui/webui.db
 webui/webui.db-shm
 webui/webui.db-wal
@@ -69,8 +72,7 @@ chatgpt_reg_*
 
 # ──────────────── 节点与前端缓存 ────────────────
 node_modules/
-webui/frontend/node_modules/
-webui/frontend/legacy_static_backup/
+frontend/legacy_static_backup/
 openai-sentinel-demo/
 .playwright-mcp/
 
@@ -99,5 +101,5 @@ codes*.txt
 *.sqlite3-wal
 
 # 前端插件自动生成的类型声明
-webui/frontend/auto-imports.d.ts
-webui/frontend/components.d.ts
+frontend/auto-imports.d.ts
+frontend/components.d.ts

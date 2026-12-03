@@ -16,4 +16,4 @@
 
 默认使用离线测试和临时数据库进行验收。测试不得修改实际邮箱服务数据库或发起真实注册请求。
 
-主要任务完成后，递增 `webui/frontend/package.json` 与 `package-lock.json` 中的版本，同步 README 版本徽章及 `changelog.md` 新版本小节。大重构或较大改动适当提升次版本号。验收通过后单独提交版本变动，再执行 `git push origin <当前分支>`。改写已发布历史必须有使用者明确授权。
+主要任务完成后，递增 `frontend/package.json` 与 `frontend/package-lock.json` 中的版本，同步 README 版本徽章及 `changelog.md` 新版本小节。大重构或较大改动适当提升次版本号。验收通过后单独提交版本变动，再执行 `git push origin <当前分支>`。改写已发布历史必须有使用者明确授权。
