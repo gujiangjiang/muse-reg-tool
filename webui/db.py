@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -14,7 +15,9 @@ _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
-DB_PATH = Path(__file__).resolve().parent / "webui.db"
+DB_PATH = Path(
+    os.environ.get("MUSE_DB_PATH") or Path(__file__).resolve().parent / "webui.db"
+).expanduser()
 
 _lock = threading.Lock()
 # 内存中记录每个邀请码当前并发占用数，支持 1 个码 (max_uses=30) 被多个并发 worker 同时安全领用
@@ -36,6 +39,7 @@ def _conn() -> sqlite3.Connection:
         _tls.conns = cache
     con = cache.get(target)
     if con is None:
+        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         con = sqlite3.connect(target, check_same_thread=False, timeout=30)
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA journal_mode=WAL")

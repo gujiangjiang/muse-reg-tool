@@ -59,7 +59,12 @@ def test_mail_provider_otp_formats():
 
 def test_db_and_fastapi_routes():
     with tempfile.TemporaryDirectory() as tmp:
-        from webui import db
+        with patch.dict(os.environ, {
+            "MUSE_DB_PATH": str(Path(tmp) / "bootstrap.db"),
+            "MUSE_LOG_DIR": str(Path(tmp) / "logs"),
+        }):
+            from webui import db
+            from webui.app import app
         orig_db = db.DB_PATH
         try:
             db.DB_PATH = Path(tmp) / "test_webui.db"
@@ -67,8 +72,6 @@ def test_db_and_fastapi_routes():
             db.init_db()
 
             from fastapi.testclient import TestClient
-            from webui.app import app
-
             client = TestClient(app)
 
             # 1) 静态首页 + 健康检查
@@ -182,7 +185,7 @@ def test_muse_flow_end_to_end_mock():
 
     harvested = []
     early_saved = []
-    with patch("auth_flow.MuseClient", MockMuseClient), patch("auth_flow.resolve_exit_ip", return_value="133.242.10.20"):
+    with patch("auth_flow.MuseClient", MockMuseClient), patch("auth_flow.resolve_exit_ip", return_value="133.242.10.20"), patch("auth_flow.time.sleep"):
         flow = MuseFlow(
             proxy="jp.example:8000:u:p",
             redeem_mode="pool",

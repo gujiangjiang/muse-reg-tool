@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import queue
 import sys
 import threading
@@ -28,7 +29,9 @@ _run_queues: dict[str, queue.Queue] = {}
 _lock = threading.Lock()
 _current_run = threading.local()
 
-LOG_DIR = Path(__file__).resolve().parent / "logs"
+LOG_DIR = Path(
+    os.environ.get("MUSE_LOG_DIR") or Path(__file__).resolve().parent / "logs"
+).expanduser()
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 
