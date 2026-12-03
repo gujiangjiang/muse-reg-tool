@@ -35,3 +35,34 @@ def test_worker_reopens_connection_after_pool_cleanup(temporary_database):
         finally:
             resume.set()
         assert future.result(timeout=5) == 0
+
+
+@pytest.mark.parametrize("changed_field", ["password", "client_id"])
+@pytest.mark.parametrize("status", ["available", "failed", "in_use", "done"])
+def test_reimport_updates_credentials_without_reusing_consumed_mailbox(
+    temporary_database, changed_field, status
+):
+    db = temporary_database
+    email = "user@example.test"
+    credentials = {"password": "old-password", "client_id": "old-client"}
+    refresh = "offline-refresh-token-value"
+
+    def import_credentials():
+        return db.import_accounts(
+            f"{email}----{credentials['password']}----{credentials['client_id']}----{refresh}",
+            kind="outlook",
+        )
+
+    assert import_credentials()["inserted"] == 1
+    if status == "failed":
+        db.mark_failed(email, "old credentials")
+    elif status == "in_use":
+        assert db.claim_account(email) is not None
+    elif status == "done":
+        db.mark_done(email)
+    credentials[changed_field] = "new-value"
+    assert import_credentials()["updated"] == 1
+    row = db.get_account(email)
+    assert row[changed_field] == "new-value"
+    assert row["status"] == ("available" if status == "failed" else status)
+    assert import_credentials()["skipped"] == 1

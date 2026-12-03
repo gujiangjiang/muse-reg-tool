@@ -192,7 +192,8 @@ def import_accounts(text: str, kind: str = "") -> dict:
             relay = r.get("relay_url", "") or ""
 
             cur = con.execute(
-                "SELECT refresh_token, relay_url, kind FROM outlook_accounts WHERE email=?",
+                "SELECT password, client_id, refresh_token, relay_url, kind "
+                "FROM outlook_accounts WHERE email=?",
                 (r["email"],),
             )
             existing = cur.fetchone()
@@ -205,13 +206,19 @@ def import_accounts(text: str, kind: str = "") -> dict:
                 )
                 inserted += 1
             elif (
-                (existing["refresh_token"] or "") != refresh
+                (existing["password"] or "") != password
+                or (existing["client_id"] or "") != client_id
+                or (existing["refresh_token"] or "") != refresh
                 or (existing["relay_url"] or "") != relay
                 or (existing["kind"] or "") != row_kind
             ):
                 con.execute(
                     "UPDATE outlook_accounts SET refresh_token=?, password=?, client_id=?, "
-                    "relay_url=?, kind=?, status='available', imported_at=?, fail_reason=NULL "
+                    "relay_url=?, kind=?, imported_at=?, "
+                    "status=CASE WHEN status='failed' THEN 'available' ELSE status END, "
+                    "claimed_at=CASE WHEN status='failed' THEN NULL ELSE claimed_at END, "
+                    "finished_at=CASE WHEN status='failed' THEN NULL ELSE finished_at END, "
+                    "fail_reason=CASE WHEN status='failed' THEN NULL ELSE fail_reason END "
                     "WHERE email=?",
                     (refresh, password, client_id, relay, row_kind, now, r["email"]),
                 )
