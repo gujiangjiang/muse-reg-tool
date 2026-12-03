@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(PROJECT_ROOT / "src"))
+sys.path.insert(0, str(PROJECT_ROOT))
 
 from muse_reg.protocol.musepy.client import MuseError
 from muse_reg.protocol.musepy.otp import select_otp, wait_otp

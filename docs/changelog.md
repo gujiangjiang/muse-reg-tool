@@ -1,6 +1,6 @@
 # 变更记录
 
-版本号以 `frontend/package.json` 为准。
+版本号以 [`frontend/package.json`](../frontend/package.json) 为准。
 
 ## 2.3.0（2026-12-04）
 

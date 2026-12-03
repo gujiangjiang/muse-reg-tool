@@ -26,7 +26,6 @@ if sys.platform.startswith("win"):
         pass
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_DIR = ROOT / "src"
 
 
 def main():
@@ -56,7 +55,7 @@ def main():
             "-r", str(ROOT / "requirements" / "runtime.txt"),
         ])
 
-    sys.path.insert(0, str(SOURCE_DIR))
+    sys.path.insert(0, str(ROOT))
     import uvicorn
 
     browser_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host

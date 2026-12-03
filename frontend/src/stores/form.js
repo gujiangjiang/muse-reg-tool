@@ -18,7 +18,7 @@ const defaults = {
   firstName: '',
   lastName: '',
   dateOfBirth: '',
-  // 全自动批量选项（对齐 src/muse_reg/protocol/musepy/runner.py）
+  // 全自动批量选项（对齐 muse_reg/protocol/musepy/runner.py）
   autoConcurrency: 3,
   autoMaxPerIp: 2,
   autoCoolDown: 1,

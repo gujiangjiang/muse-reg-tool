@@ -9,7 +9,7 @@
 
 加一种新邮箱：
 
-    1. 新建 src/muse_reg/mail/providers/xxx.py，继承 MailProvider，实现
+    1. 新建 muse_reg/mail/providers/xxx.py，继承 MailProvider，实现
        create_mailbox() / wait_for_otp() / from_config()
     2. 在本文件底部的「注册区」加一行 import
 

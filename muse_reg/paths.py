@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_DIR = PROJECT_ROOT / "var"
 FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 

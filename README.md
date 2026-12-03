@@ -1,6 +1,6 @@
 # Muse Reg Tool
 
-[![版本](https://img.shields.io/badge/version-2.3.0-blue)](changelog.md)
+[![版本](https://img.shields.io/badge/version-2.3.0-blue)](docs/changelog.md)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](requirements/runtime.txt)
 [![许可证](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 
@@ -8,7 +8,7 @@
 
 ## 功能
 
-- **协议与业务流**：`src/muse_reg/protocol/musepy/` 提供 HTTP 协议客户端、Next Flight 引导解析、验证码筛选及批量执行接口，`src/muse_reg/registration/flow.py` 连接邮箱与注册流程。
+- **协议与业务流**：`muse_reg/protocol/musepy/` 提供 HTTP 协议客户端、Next Flight 引导解析、验证码筛选及批量执行接口，`muse_reg/registration/flow.py` 连接邮箱与注册流程。
 - **邮箱来源**：支持 iCloud 邮件中继、标准 OTP JSON 源、Cloudflare Temp Mail，以及 Outlook IMAP / Graph。
 - **任务与状态**：单次任务、批量启停、代理配置、实时日志、地区候补及服务端拒绝保护。注册后优先保存核心凭据，保留受限或待处理账号。
 - **账号与邀请码**：按状态查询、检测、补兑及文本 / JSON 导出；邀请码余量以本地设置和服务端返回为准。
@@ -74,19 +74,23 @@ user@outlook.com----password----client_id----refresh_token
 
 ## 数据目录与配置
 
+数据库默认位于**项目根目录的 `var/webui.db`**，首次启动时自动创建 `var/` 和数据库。后端源码位于 `muse_reg/`，运行数据集中在根目录 `var/`，因此调整源码层级不会改变数据库位置。
+
 | 环境变量 | 默认位置 | 用途 |
 | --- | --- | --- |
 | `MUSE_DB_PATH` | `var/webui.db` | 邮箱、账号结果、邀请码、配置及任务记录 |
 | `MUSE_LOG_DIR` | `var/logs/` | 每个任务的日志文件 |
 | `ICLOUD_DB_PATH` | `../icloud/data/workbench.db` | 可选的本地 iCloud 工作台数据库 |
 
-变量需在启动进程前设置。例如隔离一套运行数据：
+默认路径相对于项目根目录解析，不随启动命令所在目录改变。`MUSE_DB_PATH` 与 `MUSE_LOG_DIR` 指定的相对路径则相对于启动时的工作目录；需要固定位置时可指定绝对路径。变量需在启动进程前设置，例如：
 
 ```bash
 MUSE_DB_PATH=./var/webui.db MUSE_LOG_DIR=./var/logs python scripts/start_webui.py
 ```
 
-数据库、邮箱凭据、会话、代理列表、日志及 `task-*` 本地跟踪文件均受 `.gitignore` 保护。现有的 `webui/webui.db` 和 `webui/logs/` 会在新路径尚不存在时继续使用，不会自动移动或覆盖；确认迁移备份后，可手动移入 `var/`。iCloud 密钥导出默认保存在 `var/exports/icloud_accounts.txt`。备份时请同时保存实际运行数据；不要将这些文件加入 Git。
+数据库与日志路径分别按以下顺序选择：环境变量显式指定的位置 → 已存在的 `var/` 默认位置 → 已存在的旧 `webui/` 位置 → 首次创建 `var/` 默认位置。例如，已有 `webui/webui.db` 且尚无 `var/webui.db` 时，仍继续使用旧数据库。
+
+数据库、邮箱凭据、会话、代理列表、日志及 `task-*` 本地跟踪文件均受 `.gitignore` 保护。旧数据会保留原位；需要统一到 `var/` 时，请先停止服务并备份，再迁移数据库及其存在的 `-wal` / `-shm` 文件和日志。iCloud 密钥导出默认保存在 `var/exports/icloud_accounts.txt`。备份时请同时保存实际运行数据；不要将这些文件加入 Git。
 
 ### 本地 iCloud 同步（可选）
 
@@ -127,13 +131,13 @@ npm run build
 
 生产构建会更新 `frontend/dist/`，前端源码及对应构建资源应一起提交。开发模式可用 `npm run dev`，默认地址为 `http://127.0.0.1:5667/static/`，`/api` 转发到本地 8766 端口。
 
-GitHub Actions 会执行 Python 3.10 / 3.12 / 3.13 离线测试、前端测试和构建资源一致性检查。维护与提交规范见 [AGENTS.md](AGENTS.md)，版本变化见 [changelog.md](changelog.md)。
+GitHub Actions 会执行 Python 3.10 / 3.12 / 3.13 离线测试、前端测试和构建资源一致性检查。维护与提交规范见 [AGENTS.md](AGENTS.md)，版本变化见 [docs/changelog.md](docs/changelog.md)。
 
 ## 项目结构
 
 ```text
 .
-├── src/muse_reg/                 # Python 后端包
+├── muse_reg/                     # Python 后端包（单包直接放在根目录）
 │   ├── core/config.py            # 全局配置
 │   ├── integrations/icloud.py    # 本地 iCloud 集成
 │   ├── mail/
@@ -156,17 +160,21 @@ GitHub Actions 会执行 Python 3.10 / 3.12 / 3.13 离线测试、前端测试�
 │   ├── integration/              # 数据库、API 和跨模块离线测试
 │   └── unit/                     # 协议与调度测试
 ├── requirements/                 # runtime.txt / dev.txt
-├── var/                          # 本地数据库、日志和导出（运行时创建，Git 忽略）
+├── docs/
+│   └── changelog.md               # 版本变更记录
+├── var/                          # 本地运行数据（运行时创建，Git 忽略）
+│   ├── webui.db                   # SQLite 数据库
+│   ├── logs/                     # 任务日志
+│   └── exports/                  # iCloud 密钥导出
 ├── .github/workflows/            # CI 验收配置
 ├── .gitignore
 ├── AGENTS.md
 ├── LICENSE
 ├── README.md
-├── changelog.md
 └── pytest.ini
 ```
 
-启动入口为 `scripts/start_webui.py`，本地 iCloud 同步入口为 `scripts/import_icloud.py`；前后端源码、构建输出和运行数据各自独立存放。
+单个 Python 包直接放在根目录 `muse_reg/`，省去单包场景中的 `src/` 层级，包导入名仍为 `muse_reg`。启动入口为 `scripts/start_webui.py`，本地 iCloud 同步入口为 `scripts/import_icloud.py`；前后端源码、构建输出和运行数据各自独立存放。
 
 ## 致谢
 
