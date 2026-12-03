@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from muse_reg.paths import database_path
+from backend.paths import database_path
 
 DB_PATH = database_path()
 
@@ -168,7 +168,7 @@ def init_db():
 
 
 def parse_lines(text: str, kind: str = "") -> list[dict]:
-    from muse_reg.mail.providers import parse_import_text
+    from backend.mail.providers import parse_import_text
     return parse_import_text(text or "", kind)
 
 
@@ -1047,7 +1047,7 @@ def set_setting(key: str, value) -> None:
 
 
 def get_mail_config() -> dict:
-    from muse_reg.mail.providers import list_providers
+    from backend.mail.providers import list_providers
 
     out = {"mail_source": get_setting("mail_source", DEFAULT_MAIL_SOURCE)}
     for p in list_providers():
@@ -1061,7 +1061,7 @@ def get_mail_config() -> dict:
 
 
 def save_mail_config(data: dict) -> None:
-    from muse_reg.mail.providers import get_provider_class, list_providers
+    from backend.mail.providers import get_provider_class, list_providers
 
     if "mail_source" in data:
         src = str(data["mail_source"]).strip().lower()
@@ -1081,7 +1081,7 @@ def save_mail_config(data: dict) -> None:
 
 
 def get_mail_settings() -> dict:
-    from muse_reg.mail.providers import list_providers
+    from backend.mail.providers import list_providers
 
     out = {"mail_source": get_setting("mail_source", DEFAULT_MAIL_SOURCE)}
     for p in list_providers():

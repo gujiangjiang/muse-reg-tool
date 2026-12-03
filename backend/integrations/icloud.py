@@ -15,7 +15,7 @@ import sqlite3
 import urllib.parse
 from pathlib import Path
 
-from muse_reg.paths import PROJECT_ROOT, icloud_export_path
+from backend.paths import PROJECT_ROOT, icloud_export_path
 
 ICLOUD_DB = Path(
     os.environ.get("ICLOUD_DB_PATH")
@@ -89,7 +89,7 @@ def sync_icloud_to_muse(limit: int = 0, save_txt: bool = True) -> dict:
         return {"found": 0, "parsed": 0, "inserted": 0, "updated": 0, "skipped": 0}
     if save_txt:
         _append_export(lines)
-    from muse_reg.webui import db
+    from backend.webui import db
 
     res = db.import_accounts("\n".join(lines), kind="icloud_relay")
     return {"found": len(lines), **res}
@@ -114,7 +114,7 @@ def main():
     print(f"[+] 已导出 {len(lines)} 个账号到: {TXT_OUTPUT}")
 
     if not args.save_only:
-        from muse_reg.webui import db
+        from backend.webui import db
 
         res = db.import_accounts("\n".join(lines), kind="icloud_relay")
         print(f"[+] 成功同步到 muse-reg 号池: {res}")

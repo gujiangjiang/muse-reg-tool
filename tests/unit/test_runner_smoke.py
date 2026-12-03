@@ -9,9 +9,9 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from muse_reg.protocol.musepy.client import MuseError
-from muse_reg.protocol.musepy.otp import select_otp, wait_otp
-from muse_reg.protocol.musepy.runner import BatchRunner, mkproxy
+from backend.protocol.musepy.client import MuseError
+from backend.protocol.musepy.otp import select_otp, wait_otp
+from backend.protocol.musepy.runner import BatchRunner, mkproxy
 
 
 class FakeClient:

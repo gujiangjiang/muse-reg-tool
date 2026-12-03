@@ -14,9 +14,9 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
-from muse_reg.registration.flow import check_account_live, redeem_registered_account  # noqa: E402
-from muse_reg.integrations.icloud import sync_icloud_to_muse  # noqa: E402
-from muse_reg.mail.providers import (  # noqa: E402
+from backend.registration.flow import check_account_live, redeem_registered_account  # noqa: E402
+from backend.integrations.icloud import sync_icloud_to_muse  # noqa: E402
+from backend.mail.providers import (  # noqa: E402
     ImportValidationError,
     MailProviderError,
     create_mail_provider,
@@ -42,7 +42,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("webui")
 
-from muse_reg.paths import FRONTEND_DIST  # noqa: E402
+from backend.paths import FRONTEND_DIST  # noqa: E402
 
 STATIC_DIR = FRONTEND_DIST
 
@@ -326,7 +326,7 @@ def api_reset_invites(req: InviteResetReq):
 
 @app.post("/api/proxy/test")
 def api_proxy_test(req: ProxyTestReq):
-    from muse_reg.network.http_client import create_http_session
+    from backend.network.http_client import create_http_session
 
     timeout = max(1, min(int(req.timeout or 8), 60))
     test_url = (req.test_url or "https://api.ipify.org?format=json").strip()
@@ -786,4 +786,4 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("muse_reg.webui.app:app", host="127.0.0.1", port=8766, reload=False)
+    uvicorn.run("backend.webui.app:app", host="127.0.0.1", port=8766, reload=False)

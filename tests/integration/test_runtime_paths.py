@@ -18,8 +18,8 @@ def test_import_respects_isolated_runtime_paths(tmp_path):
         ),
     }
     code = (
-        "import os; from pathlib import Path; from muse_reg import paths; "
-        "from muse_reg.webui import db, registrar; "
+        "import os; from pathlib import Path; from backend import paths; "
+        "from backend.webui import db, registrar; "
         f"assert paths.PROJECT_ROOT == Path({str(project_root)!r}); "
         "assert paths.RUNTIME_DIR == paths.PROJECT_ROOT / 'var'; "
         "assert (paths.FRONTEND_DIST / 'index.html').is_file(); "
@@ -41,7 +41,7 @@ def test_import_respects_isolated_runtime_paths(tmp_path):
 
 
 def test_defaults_are_categorized_and_existing_legacy_data_is_preserved(tmp_path, monkeypatch):
-    from muse_reg import paths
+    from backend import paths
 
     monkeypatch.delenv("MUSE_DB_PATH", raising=False)
     monkeypatch.delenv("MUSE_LOG_DIR", raising=False)

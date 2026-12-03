@@ -2,14 +2,14 @@
 
 用法（registrar / app / auto_loop 的唯一入口）：
 
-    from muse_reg.mail.providers import create_mail_provider, list_providers
+    from backend.mail.providers import create_mail_provider, list_providers
 
     mail = create_mail_provider("outlook", settings, account)
     mail = create_mail_provider("cf_temp", settings)
 
 加一种新邮箱：
 
-    1. 新建 muse_reg/mail/providers/xxx.py，继承 MailProvider，实现
+    1. 新建 backend/mail/providers/xxx.py，继承 MailProvider，实现
        create_mailbox() / wait_for_otp() / from_config()
     2. 在本文件底部的「注册区」加一行 import
 

@@ -17,8 +17,8 @@ import threading
 import time
 from typing import Optional
 
-from muse_reg.mail.providers import MailProviderError, get_provider_class
-from muse_reg.protocol.musepy.runner import proxy_endpoint
+from backend.mail.providers import MailProviderError, get_provider_class
+from backend.protocol.musepy.runner import proxy_endpoint
 
 from . import db, registrar
 

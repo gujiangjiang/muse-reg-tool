@@ -12,7 +12,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 
 def test_mail_provider_otp_formats():
-    from muse_reg.mail.providers.icloud_relay import parse_relay_html
+    from backend.mail.providers.icloud_relay import parse_relay_html
 
     # 1) muse-protocol 标准 OTP JSON 源
     feed_json = json.dumps([
@@ -63,8 +63,8 @@ def test_db_and_fastapi_routes():
             "MUSE_DB_PATH": str(Path(tmp) / "bootstrap.db"),
             "MUSE_LOG_DIR": str(Path(tmp) / "logs"),
         }):
-            from muse_reg.webui import db
-            from muse_reg.webui.app import app
+            from backend.webui import db
+            from backend.webui.app import app
         orig_db = db.DB_PATH
         try:
             db.DB_PATH = Path(tmp) / "test_webui.db"
@@ -139,7 +139,7 @@ def test_db_and_fastapi_routes():
 
 
 def test_muse_flow_end_to_end_mock():
-    from muse_reg.registration.flow import MuseFlow, MuseFlowError
+    from backend.registration.flow import MuseFlow, MuseFlowError
 
     class DummyMail:
         display_name = "Dummy"
@@ -185,7 +185,7 @@ def test_muse_flow_end_to_end_mock():
 
     harvested = []
     early_saved = []
-    with patch("muse_reg.registration.flow.MuseClient", MockMuseClient), patch("muse_reg.registration.flow.resolve_exit_ip", return_value="133.242.10.20"), patch("muse_reg.registration.flow.time.sleep"):
+    with patch("backend.registration.flow.MuseClient", MockMuseClient), patch("backend.registration.flow.resolve_exit_ip", return_value="133.242.10.20"), patch("backend.registration.flow.time.sleep"):
         flow = MuseFlow(
             proxy="jp.example:8000:u:p",
             redeem_mode="pool",

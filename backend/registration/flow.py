@@ -17,10 +17,10 @@ from typing import Callable, Optional
 
 from curl_cffi import requests as cr
 
-from muse_reg.protocol.musepy import caa as _caa
-from muse_reg.protocol.musepy import falco as _falco
-from muse_reg.protocol.musepy.client import MuseClient, MuseError, normalize_proxy, random_dob
-from muse_reg.protocol.musepy.runner import GIVEN_NAMES, PRE_SEND_STAGES, SURNAMES, TRANSPORT_MARKERS
+from backend.protocol.musepy import caa as _caa
+from backend.protocol.musepy import falco as _falco
+from backend.protocol.musepy.client import MuseClient, MuseError, normalize_proxy, random_dob
+from backend.protocol.musepy.runner import GIVEN_NAMES, PRE_SEND_STAGES, SURNAMES, TRANSPORT_MARKERS
 
 logger = logging.getLogger("muse.flow")
 

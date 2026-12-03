@@ -7,7 +7,7 @@ import pytest
 
 @pytest.fixture
 def temporary_database(tmp_path, monkeypatch):
-    from muse_reg.webui import db
+    from backend.webui import db
 
     db.close_connections()
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "regressions.db")

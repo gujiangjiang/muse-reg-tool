@@ -8,7 +8,7 @@ import pytest
 
 @pytest.mark.parametrize("current_run", [None, "other-run", "target-run"])
 def test_task_log_excludes_unrelated_threads(tmp_path, monkeypatch, current_run):
-    from muse_reg.webui import registrar
+    from backend.webui import registrar
 
     task_context = threading.local()
     task_context.run_id = current_run

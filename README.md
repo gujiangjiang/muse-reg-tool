@@ -8,7 +8,7 @@
 
 ## 功能
 
-- **协议与业务流**：`muse_reg/protocol/musepy/` 提供 HTTP 协议客户端、Next Flight 引导解析、验证码筛选及批量执行接口，`muse_reg/registration/flow.py` 连接邮箱与注册流程。
+- **协议与业务流**：`backend/protocol/musepy/` 提供 HTTP 协议客户端、Next Flight 引导解析、验证码筛选及批量执行接口，`backend/registration/flow.py` 连接邮箱与注册流程。
 - **邮箱来源**：支持 iCloud 邮件中继、标准 OTP JSON 源、Cloudflare Temp Mail，以及 Outlook IMAP / Graph。
 - **任务与状态**：单次任务、批量启停、代理配置、实时日志、地区候补及服务端拒绝保护。注册后优先保存核心凭据，保留受限或待处理账号。
 - **账号与邀请码**：按状态查询、检测、补兑及文本 / JSON 导出；邀请码余量以本地设置和服务端返回为准。
@@ -74,7 +74,7 @@ user@outlook.com----password----client_id----refresh_token
 
 ## 数据目录与配置
 
-数据库默认位于**项目根目录的 `var/webui.db`**，首次启动时自动创建 `var/` 和数据库。后端源码位于 `muse_reg/`，运行数据集中在根目录 `var/`，因此调整源码层级不会改变数据库位置。
+数据库默认位于**项目根目录的 `var/webui.db`**，首次启动时自动创建 `var/` 和数据库。后端源码位于 `backend/`，运行数据集中在根目录 `var/`，因此调整源码目录不会改变数据库位置。
 
 | 环境变量 | 默认位置 | 用途 |
 | --- | --- | --- |
@@ -137,7 +137,7 @@ GitHub Actions 会执行 Python 3.10 / 3.12 / 3.13 离线测试、前端测试�
 
 ```text
 .
-├── muse_reg/                     # Python 后端包（单包直接放在根目录）
+├── backend/                      # Python 后端
 │   ├── core/config.py            # 全局配置
 │   ├── integrations/icloud.py    # 本地 iCloud 集成
 │   ├── mail/
@@ -174,7 +174,7 @@ GitHub Actions 会执行 Python 3.10 / 3.12 / 3.13 离线测试、前端测试�
 └── pytest.ini
 ```
 
-单个 Python 包直接放在根目录 `muse_reg/`，省去单包场景中的 `src/` 层级，包导入名仍为 `muse_reg`。启动入口为 `scripts/start_webui.py`，本地 iCloud 同步入口为 `scripts/import_icloud.py`；前后端源码、构建输出和运行数据各自独立存放。
+后端源码统一放在根目录 `backend/`，与 `frontend/` 对应，Python 包导入名为 `backend`。启动入口为 `scripts/start_webui.py`，本地 iCloud 同步入口为 `scripts/import_icloud.py`；前后端源码、构建输出和运行数据各自独立存放。
 
 ## 致谢
 

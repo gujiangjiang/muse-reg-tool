@@ -74,7 +74,7 @@ def main():
             pass
 
     uvicorn.run(
-        "muse_reg.webui.app:app",
+        "backend.webui.app:app",
         host=args.host,
         port=args.port,
         reload=args.reload,

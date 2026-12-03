@@ -26,7 +26,7 @@ def pytest_configure(config):
 
 
 def pytest_unconfigure(config):
-    db = sys.modules.get("muse_reg.webui.db")
+    db = sys.modules.get("backend.webui.db")
     if db is not None:
         db.close_connections()
     sandbox = getattr(config, "_muse_sandbox", None)

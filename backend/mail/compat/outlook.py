@@ -1,11 +1,11 @@
 """Outlook mailbox compatibility exports and manual OTP test entry point.
 
-Production code should use ``muse_reg.mail.providers``. Run the optional
-interactive check with ``python -m muse_reg.mail.compat.outlook``.
+Production code should use ``backend.mail.providers``. Run the optional
+interactive check with ``python -m backend.mail.compat.outlook``.
 """
 from __future__ import annotations
 
-from muse_reg.mail.providers.outlook import (  # noqa: F401
+from backend.mail.providers.outlook import (  # noqa: F401
     GRAPH_BASE,
     GRAPH_FOLDERS,
     GRAPH_SCOPE,
@@ -51,7 +51,7 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     if len(_sys.argv) < 2:
         print(
-            "usage: python -m muse_reg.mail.compat.outlook "
+            "usage: python -m backend.mail.compat.outlook "
             "'email----password----client_id----refresh_token'"
         )
         _sys.exit(2)

@@ -10,15 +10,15 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
-from muse_reg.registration.flow import MuseFlow, MuseFlowError, MuseRegisterResult  # noqa: E402
-from muse_reg.mail.providers import (  # noqa: E402
+from backend.registration.flow import MuseFlow, MuseFlowError, MuseRegisterResult  # noqa: E402
+from backend.mail.providers import (  # noqa: E402
     MailProviderError,
     create_mail_provider,
     get_provider_class,
 )
 
 from . import db  # noqa: E402
-from muse_reg.paths import log_directory  # noqa: E402
+from backend.paths import log_directory  # noqa: E402
 
 _run_queues: dict[str, queue.Queue] = {}
 _lock = threading.Lock()

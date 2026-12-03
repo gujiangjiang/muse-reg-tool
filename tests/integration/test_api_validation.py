@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 @pytest.fixture
 def client(monkeypatch):
-    from muse_reg.webui.app import AUTO_LOOP, app
+    from backend.webui.app import AUTO_LOOP, app
 
     def forbidden_start(*args, **kwargs):
         pytest.fail("非法请求不能启动后台任务")
@@ -52,7 +52,7 @@ def test_invalid_pagination_is_rejected(client, query):
 
 
 def test_default_request_models_remain_valid():
-    from muse_reg.webui.app import AutoLoopStartReq, RegisterReq
+    from backend.webui.app import AutoLoopStartReq, RegisterReq
 
     assert RegisterReq().otp_timeout == 45
     assert AutoLoopStartReq().concurrency == 3

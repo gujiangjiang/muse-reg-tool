@@ -10,7 +10,7 @@ import pytest
 
 @pytest.fixture
 def icloud_workbench(tmp_path, monkeypatch):
-    from muse_reg.integrations import icloud as import_icloud
+    from backend.integrations import icloud as import_icloud
 
     path = tmp_path / "workbench.db"
     with sqlite3.connect(path) as connection:
