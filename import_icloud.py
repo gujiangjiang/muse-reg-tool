@@ -22,49 +22,50 @@ TXT_OUTPUT = MUSE_DIR / "icloud_accounts.txt"
 
 
 def generate_icloud_lines(limit: int = 0) -> list[str]:
+    if limit < 0:
+        raise ValueError("limit 不能为负数")
     if not ICLOUD_DB.exists():
         raise FileNotFoundError(f"未找到本地 iCloud 数据库: {ICLOUD_DB}")
 
     con = sqlite3.connect(str(ICLOUD_DB), timeout=15)
-    cur = con.cursor()
-
-    # 仅领取尚未分配公开访问密钥 (p.token_hash IS NULL) 的全新 unused 邮箱，
-    # 绝不覆盖 GPT-reg 已导出的 103 个邮箱的 token_hash，确保两套系统取件密钥互不干扰。
-    query = """
-    SELECT h.id, h.email, p.token_hash
-    FROM hidden_addresses h
-    LEFT JOIN address_public_access p ON p.address_id = h.id
-    WHERE h.local_state = 'unused' AND p.token_hash IS NULL
-    ORDER BY h.created_at ASC
-    """
-    if limit > 0:
-        query += f" LIMIT {int(limit)}"
-
-    cur.execute(query)
-    rows = cur.fetchall()
-
     lines = []
-    for addr_id, email, _thash in rows:
-        token = secrets.token_urlsafe(32)
-        new_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-        cur.execute(
+    try:
+        with con:
+            # 在读取候选邮箱前取得写锁，避免并发同步读到同一批未分配密钥的邮箱。
+            con.execute("BEGIN IMMEDIATE")
+            query = """
+            SELECT h.id, h.email
+            FROM hidden_addresses h
+            LEFT JOIN address_public_access p ON p.address_id = h.id
+            WHERE h.local_state = 'unused' AND p.token_hash IS NULL
+            ORDER BY h.created_at ASC, h.id ASC
             """
-            INSERT INTO address_public_access (address_id, token_hash, created_at)
-            VALUES (?, ?, datetime('now'))
-            ON CONFLICT(address_id) DO UPDATE SET
-                token_hash = excluded.token_hash,
-                rotated_at = excluded.created_at
-            """,
-            (addr_id, new_hash),
-        )
+            params = ()
+            if limit > 0:
+                query += " LIMIT ?"
+                params = (limit,)
 
-        encoded_email = urllib.parse.quote(email)
-        relay_url = f"http://127.0.0.1:4173/openapi/mail/{encoded_email}/{token}/latest"
-        lines.append(f"{email}----{relay_url}")
-
-    con.commit()
-    con.close()
+            for addr_id, email in con.execute(query, params).fetchall():
+                token = secrets.token_urlsafe(32)
+                new_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+                cur = con.execute(
+                    """
+                    INSERT INTO address_public_access (address_id, token_hash, created_at)
+                    VALUES (?, ?, datetime('now'))
+                    ON CONFLICT(address_id) DO UPDATE SET
+                        token_hash = excluded.token_hash,
+                        rotated_at = excluded.created_at
+                    WHERE address_public_access.token_hash IS NULL
+                    """,
+                    (addr_id, new_hash),
+                )
+                if cur.rowcount != 1:
+                    continue
+                encoded_email = urllib.parse.quote(email)
+                relay_url = f"http://127.0.0.1:4173/openapi/mail/{encoded_email}/{token}/latest"
+                lines.append(f"{email}----{relay_url}")
+    finally:
+        con.close()
     return lines
 
 
