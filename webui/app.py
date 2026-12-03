@@ -9,12 +9,12 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -61,13 +61,13 @@ class ImportReq(BaseModel):
 
 
 class SyncLocalIcloudReq(BaseModel):
-    limit: int = Field(0, description="最多同步多少个 unused 邮箱，0=全部")
+    limit: int = Field(0, ge=0, description="最多同步多少个 unused 邮箱，0=全部")
 
 
 class RegisterReq(BaseModel):
     email: Optional[str] = Field(None, description="留空 = 自动 claim 下一个 available")
     proxy: str = ""
-    otp_timeout: int = 45
+    otp_timeout: int = Field(45, ge=15, le=300)
     lang: str = "ja"
     impersonate: str = "chrome142"
     first_name: str = ""
@@ -76,32 +76,38 @@ class RegisterReq(BaseModel):
     send_caa: bool = True
     send_falco: bool = True
     resolve_ip: bool = True
-    redeem_mode: str = "pool"         # "pool" | "single" | "none"
+    redeem_mode: Literal["pool", "single", "none"] = "pool"
     invite_code: str = ""
     auto_pool_own_code: bool = True
+
+    @model_validator(mode="after")
+    def validate_single_invite(self):
+        if self.redeem_mode == "single" and not self.invite_code.strip():
+            raise ValueError("指定兑换模式下请填写邀请码")
+        return self
 
 
 class AutoLoopStartReq(BaseModel):
     proxy: str = ""
     proxy_pool: str = ""
-    concurrency: int = 3
-    max_per_ip: int = 2
-    otp_timeout: int = 120
-    cool_down_seconds: float = 1.0
-    target_count: int = 0
+    concurrency: int = Field(3, ge=1, le=20)
+    max_per_ip: int = Field(2, ge=1, le=50)
+    otp_timeout: int = Field(120, ge=15, le=300)
+    cool_down_seconds: float = Field(1.0, ge=0, le=120, allow_inf_nan=False)
+    target_count: int = Field(0, ge=0, le=100000)
     lang: str = "ja"
     impersonate: str = "chrome142"
     send_caa: bool = True
     send_falco: bool = True
     resolve_ip: bool = True
-    redeem_mode: str = "pool"         # "pool" | "none"
+    redeem_mode: Literal["pool", "none"] = "pool"
     auto_pool_own_code: bool = True
     stop_on_reject: bool = True
 
 
 class InviteImportReq(BaseModel):
     text: str
-    max_uses: int = 30
+    max_uses: int = Field(30, ge=1)
 
 
 class InviteBulkDeleteReq(BaseModel):
@@ -122,10 +128,16 @@ class CheckLiveReq(BaseModel):
 
 class RedeemAccountReq(BaseModel):
     emails: list[str]
-    redeem_mode: str = "pool"         # "pool" | "single"
+    redeem_mode: Literal["pool", "single"] = "pool"
     invite_code: str = ""
     proxy: str = ""
     auto_pool_own_code: bool = True
+
+    @model_validator(mode="after")
+    def validate_single_invite(self):
+        if self.redeem_mode == "single" and not self.invite_code.strip():
+            raise ValueError("指定兑换模式下请填写邀请码")
+        return self
 
 
 class BulkDeleteReq(BaseModel):
@@ -139,7 +151,7 @@ class BulkResetReq(BaseModel):
 
 class ProxyTestReq(BaseModel):
     proxies: list[str]
-    timeout: int = 8
+    timeout: int = Field(8, ge=1, le=60)
     test_url: str = "https://api.ipify.org?format=json"
 
 
@@ -213,7 +225,10 @@ def api_import_icloud_local(req: SyncLocalIcloudReq):
 
 
 @app.get("/api/accounts")
-def api_accounts(status: str = "", limit: int = 50, offset: int = 0, kind: str = ""):
+def api_accounts(
+    status: str = "", limit: int = Query(50, ge=1, le=1000),
+    offset: int = Query(0, ge=0), kind: str = "",
+):
     items = db.list_accounts(status=status, limit=limit, offset=offset, kind=kind)
     total = db.count_accounts(status=status, kind=kind)
     return {
@@ -273,7 +288,10 @@ def api_release_stale(stale_seconds: int = 1800):
 
 
 @app.get("/api/invites")
-def api_list_invites(status: str = "", limit: int = 50, offset: int = 0):
+def api_list_invites(
+    status: str = "", limit: int = Query(50, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+):
     return {
         "ok": True,
         "items": db.list_invite_codes(status=status, limit=limit, offset=offset),
@@ -440,7 +458,7 @@ def _safe_get(q):
 
 
 @app.get("/api/runs")
-def api_runs(limit: int = 50):
+def api_runs(limit: int = Query(50, ge=1, le=1000)):
     return {"ok": True, "items": db.list_runs(limit=limit)}
 
 
@@ -448,7 +466,10 @@ def api_runs(limit: int = 50):
 
 
 @app.get("/api/registered")
-def api_registered(limit: int = 20, offset: int = 0, filter: str = "all"):
+def api_registered(
+    limit: int = Query(20, ge=1, le=1000), offset: int = Query(0, ge=0),
+    filter: str = "all",
+):
     items = db.list_registered(limit=limit, offset=offset, filter_rt=filter)
     total = db.count_registered(filter_rt=filter)
     return {
