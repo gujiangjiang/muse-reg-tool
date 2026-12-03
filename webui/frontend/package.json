@@ -6,6 +6,7 @@
   "description": "Muse.ai 批量自动注册与邀请码裂变控制台 (Vue3 + Element Plus)",
   "scripts": {
     "dev": "vite",
+    "test": "node --test test/*.test.js",
     "build": "vite build",
     "preview": "vite preview"
   },

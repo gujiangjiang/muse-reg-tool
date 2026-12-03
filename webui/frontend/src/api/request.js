@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import { requestErrorMessage } from './errors'
 
 // ────────────────────────────────────────────────────────────
 // ⭐ 后端地址统一入口
@@ -24,12 +25,11 @@ http.interceptors.response.use(
   (resp) => resp.data,
   (error) => {
     const data = error?.response?.data
-    const detail =
-      data?.detail ||
-      data?.message ||
+    const detail = requestErrorMessage(data,
       error?.response?.statusText ||
       error?.message ||
-      '请求失败'
+      '请求失败',
+    )
     const err = new Error(detail)
     err.status = error?.response?.status
     err.data = data
