@@ -50,7 +50,7 @@ class QueueLogHandler(logging.Handler):
     def emit(self, record: logging.LogRecord):
         try:
             rid = getattr(_current_run, "run_id", None)
-            if rid is not None and rid != self.run_id:
+            if rid != self.run_id:
                 return
             msg = self.format(record)
             self._fh.write(msg + "\n")
