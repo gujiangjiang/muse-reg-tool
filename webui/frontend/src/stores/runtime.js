@@ -28,8 +28,11 @@ export const useRuntimeStore = defineStore('runtime', () => {
   const dataVersion = ref(0)
   const runningSingle = ref(false)
 
-  let currentEs = null
+  const runStreams = new Map()
+  let singleRunId = null
   let autoEs = null
+  let reconnectTimer = null
+  let autoStreamEnabled = false
 
   function addLog(text, kind) {
     logs.value.push({ id: ++_logId, text, kind: kind ?? classify(text) })
@@ -39,9 +42,23 @@ export const useRuntimeStore = defineStore('runtime', () => {
   function bumpData() { dataVersion.value++ }
   function dismissBanner() { banner.value = '' }
 
-  function streamRun(runId) {
-    if (currentEs) { try { currentEs.close() } catch (_) {} }
-    runningSingle.value = true
+  function closeRunStream(runId) {
+    const es = runStreams.get(runId)
+    if (es) { try { es.close() } catch (_) {} }
+    runStreams.delete(runId)
+    if (singleRunId === runId) {
+      singleRunId = null
+      runningSingle.value = false
+    }
+  }
+
+  function streamRun(runId, { single = true } = {}) {
+    if (runStreams.has(runId)) return
+    if (single) {
+      if (singleRunId) closeRunStream(singleRunId)
+      singleRunId = runId
+      runningSingle.value = true
+    }
     const es = createSSE(`/api/runs/${runId}/stream`, {
       log: (e) => {
         try {
@@ -90,21 +107,20 @@ export const useRuntimeStore = defineStore('runtime', () => {
         } catch (_) {}
       },
       end: () => {
-        try { es.close() } catch (_) {}
-        currentEs = null
-        runningSingle.value = false
+        closeRunStream(runId)
         useStatsStore().refresh()
         bumpData()
       },
     }, () => {
-      try { es.close() } catch (_) {}
-      currentEs = null
-      runningSingle.value = false
+      closeRunStream(runId)
     })
-    currentEs = es
+    runStreams.set(runId, es)
   }
 
   function connectAutoStream() {
+    autoStreamEnabled = true
+    if (reconnectTimer) clearTimeout(reconnectTimer)
+    reconnectTimer = null
     if (autoEs) { try { autoEs.close() } catch (_) {} }
     const es = createSSE('/api/auto/stream', {
       state: (e) => {
@@ -114,7 +130,7 @@ export const useRuntimeStore = defineStore('runtime', () => {
         try {
           const d = JSON.parse(e.data)
           addLog(`[W${d.worker_id}] 启动注册 ${d.email} (代理=${d.proxy})`, 'evt')
-          streamRun(d.run_id)
+          streamRun(d.run_id, { single: false })
         } catch (_) {}
       },
       run_finished: (e) => {
@@ -137,15 +153,25 @@ export const useRuntimeStore = defineStore('runtime', () => {
         } catch (_) {}
       },
     }, () => {
+      if (autoEs !== es) return
       try { es.close() } catch (_) {}
       autoEs = null
-      setTimeout(connectAutoStream, 2000)
+      if (autoStreamEnabled) reconnectTimer = setTimeout(connectAutoStream, 2000)
     })
     autoEs = es
   }
 
+  function disconnectStreams() {
+    autoStreamEnabled = false
+    if (reconnectTimer) clearTimeout(reconnectTimer)
+    reconnectTimer = null
+    if (autoEs) { try { autoEs.close() } catch (_) {} }
+    autoEs = null
+    for (const runId of runStreams.keys()) closeRunStream(runId)
+  }
+
   return {
     logs, autoStatus, banner, lastRunResult, dataVersion, runningSingle,
-    addLog, clearLogs, bumpData, dismissBanner, streamRun, connectAutoStream,
+    addLog, clearLogs, bumpData, dismissBanner, streamRun, connectAutoStream, disconnectStreams,
   }
 })
