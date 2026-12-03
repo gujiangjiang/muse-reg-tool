@@ -5,7 +5,7 @@
 1. 读取 ../icloud/data/workbench.db 中的 unused 邮箱（支持通过环境变量 ICLOUD_DB_PATH 覆盖）
 2. 为邮箱生成公开访问 token（写入 address_public_access）
 3. 拼装为 muse-reg 支持的 2 段格式：email----http://127.0.0.1:4173/openapi/mail/<email>/<token>/latest
-4. 导出到 icloud_accounts.txt 并一键写入 webui.db 号池
+4. 追加导出到 icloud_accounts.txt 并一键写入 webui.db 号池
 """
 
 import hashlib
@@ -69,14 +69,22 @@ def generate_icloud_lines(limit: int = 0) -> list[str]:
     return lines
 
 
+def _append_export(lines: list[str]) -> None:
+    """追加本轮生成的取件密钥，保留先前同步或 save-only 的导出。"""
+    if not lines:
+        return
+    descriptor = os.open(TXT_OUTPUT, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(descriptor, "a", encoding="utf-8") as output:
+        output.write("\n".join(lines) + "\n")
+
+
 def sync_icloud_to_muse(limit: int = 0, save_txt: bool = True) -> dict:
     """供 WebUI 或脚本调用：同步本地 4173 unused 邮箱进入 muse-reg 号池。"""
     lines = generate_icloud_lines(limit=limit)
     if not lines:
         return {"found": 0, "parsed": 0, "inserted": 0, "updated": 0, "skipped": 0}
     if save_txt:
-        with open(TXT_OUTPUT, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
+        _append_export(lines)
     if str(MUSE_DIR) not in sys.path:
         sys.path.insert(0, str(MUSE_DIR))
     from webui import db
@@ -92,14 +100,15 @@ def main():
     parser.add_argument("--limit", type=int, default=0, help="限制导入数量（默认全部）")
     parser.add_argument("--save-only", action="store_true", help="只保存到 txt，不写入 webui.db")
     args = parser.parse_args()
+    if args.limit < 0:
+        parser.error("--limit 不能为负数")
 
     lines = generate_icloud_lines(args.limit)
     if not lines:
         print("[!] 没有可用的 unused 邮箱")
         return
 
-    with open(TXT_OUTPUT, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    _append_export(lines)
     print(f"[+] 已导出 {len(lines)} 个账号到: {TXT_OUTPUT}")
 
     if not args.save_only:

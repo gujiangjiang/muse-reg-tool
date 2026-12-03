@@ -1,6 +1,7 @@
 """本地 iCloud 同步只领取未分配密钥的邮箱，验证并发和事务回滚。"""
 import hashlib
 import sqlite3
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -94,3 +95,17 @@ def test_failed_key_generation_rolls_back_entire_claim(icloud_workbench, monkeyp
 def test_sync_rejects_negative_limit(icloud_workbench):
     with pytest.raises(ValueError, match="limit"):
         icloud_workbench.generate_icloud_lines(limit=-1)
+
+
+def test_repeated_sync_preserves_previously_exported_keys(icloud_workbench, monkeypatch):
+    service = icloud_workbench
+    monkeypatch.setattr(sys, "argv", ["import_icloud.py", "--limit", "2", "--save-only"])
+    service.main()
+    first = service.TXT_OUTPUT.read_text().splitlines()
+    assert len(first) == 2
+    result = service.sync_icloud_to_muse(limit=2)
+    combined = service.TXT_OUTPUT.read_text().splitlines()
+    assert result["found"] == 2
+    assert combined[:2] == first
+    assert len(combined) == 4
+    assert len({line.split("----", 1)[0] for line in combined}) == 4
