@@ -28,7 +28,9 @@ from typing import Optional
 
 from .base import ConfigField, MailProvider, register, validate_email
 
-logger = logging.getLogger(__name__)
+from backend.mail.logging import mail_logger
+
+logger = mail_logger(__name__)
 
 # ──────────────────────── 常量 ────────────────────────
 

@@ -29,7 +29,9 @@ from typing import Optional
 
 from .base import ConfigField, MailProvider, extract_otp, register
 
-logger = logging.getLogger(__name__)
+from backend.mail.logging import mail_logger
+
+logger = mail_logger(__name__)
 
 
 def _gen_local_part(rng: Optional[random.Random] = None, length: int = 10) -> str:

@@ -106,7 +106,9 @@ from .base import (
     validate_email,
 )
 
-logger = logging.getLogger(__name__)
+from backend.mail.logging import mail_logger
+
+logger = mail_logger(__name__)
 
 # 只认 Muse / Meta 相关发件人与品牌词（中转站可能把发件人改写成 noreply_at_muse_ai_xxx@icloud.com）
 _FROM_HINTS = (
