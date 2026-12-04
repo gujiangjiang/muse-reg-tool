@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onActivated, ref } from 'vue'
+import { computed, onActivated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus'
@@ -10,6 +10,7 @@ import { useProxyStore } from '@/stores/proxy'
 import { useStatsStore } from '@/stores/stats'
 import { useRuntimeStore } from '@/stores/runtime'
 import LogPanel from '@/components/LogPanel.vue'
+import VerificationPanel from '@/components/VerificationPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,14 +18,22 @@ const { form } = storeToRefs(useFormStore())
 const { list: proxyList } = storeToRefs(useProxyStore())
 const { invites } = storeToRefs(useStatsStore())
 const runtime = useRuntimeStore()
-const { runningSingle, lastRunResult } = storeToRefs(runtime)
+const { runningSingle, lastRunResult, singleVerification } = storeToRefs(runtime)
 
 const starting = ref(false)
 const regEmail = ref('')
 const showAdvanced = ref(false)
 
+watch(() => singleVerification.value?.email, (email) => {
+  if (email && runningSingle.value) regEmail.value = email
+})
+
 onActivated(() => {
-  if (route.query.email) regEmail.value = String(route.query.email)
+  runtime.restoreSingleRun()
+  if (route.query.email && !runningSingle.value) {
+    regEmail.value = String(route.query.email)
+    form.value.emailMode = 'pool'
+  }
   if (!String(form.value.proxy || '').trim() && proxyList.value.length > 0) {
     form.value.proxy = proxyList.value[0]
   }
@@ -41,6 +50,11 @@ const statusLabel = computed(() => {
 })
 
 async function run() {
+  if (starting.value || runningSingle.value) return
+  if (form.value.emailMode === 'custom' && !regEmail.value.trim()) {
+    ElMessage.warning('请填写要注册的自定义邮箱')
+    return
+  }
   if (form.value.redeemMode === 'single' && !String(form.value.inviteCode || '').trim()) {
     ElMessage.warning('请填写要兑换的指定邀请码，或切换为邀请码池 / 跳过兑换')
     return
@@ -51,6 +65,9 @@ async function run() {
   try {
     const r = await startRegister({
       email: regEmail.value.trim() || null,
+      email_mode: form.value.emailMode || 'pool',
+      otp_mode: form.value.emailMode === 'custom' ? 'manual' : form.value.otpMode,
+      manual_timeout: form.value.manualTimeout || 300,
       proxy: proxyText(form.value),
       otp_timeout: parseInt(form.value.otpTimeout, 10) || 45,
       lang: form.value.lang || 'ja',
@@ -103,9 +120,26 @@ async function copyEmailSess(email) {
       <el-col :md="10" style="margin-bottom: 16px">
         <el-card shadow="never">
           <template #header><span class="section-title" style="margin: 0">单次 Muse 注册</span></template>
-          <el-form label-position="top">
-            <el-form-item label="邮箱（留空 = 自动从号池领取下一个 available）">
-              <el-input v-model="regEmail" placeholder="留空自动选号，或填指定池内邮箱" clearable />
+          <el-form label-position="top" :disabled="starting || runningSingle" @submit.prevent="run">
+            <el-form-item label="邮箱来源">
+              <el-radio-group v-model="form.emailMode">
+                <el-radio-button value="pool">已配置邮箱 / 邮箱池</el-radio-button>
+                <el-radio-button value="custom">自定义邮箱</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item :label="form.emailMode === 'custom' ? '自定义邮箱地址' : '指定池内邮箱（留空自动领取）'">
+              <el-input v-model="regEmail" type="email" :maxlength="320" autocomplete="email"
+                        :placeholder="form.emailMode === 'custom' ? '输入任意可接收邮件的邮箱，无需预先导入' : '留空自动选号，或填指定池内邮箱'" clearable />
+              <div v-if="form.emailMode === 'custom'" class="hint" style="margin-top: 6px">
+                开始后发送验证码；请打开自己的邮箱获取并手动输入。遇到二次认证时会提示继续验证。
+              </div>
+            </el-form-item>
+            <el-form-item v-if="form.emailMode !== 'custom'" label="邮箱验证码获取方式">
+              <el-radio-group v-model="form.otpMode">
+                <el-radio value="auto">自动读取</el-radio>
+                <el-radio value="manual">手动输入</el-radio>
+              </el-radio-group>
+              <div class="hint" style="margin-top: 6px; width: 100%">自动收码超时后可手动输入；二次认证码按任务提示填写。</div>
             </el-form-item>
 
             <el-form-item label="代理节点（强烈建议使用日本 JP 节点；可从代理池选或手填）">
@@ -157,6 +191,9 @@ async function copyEmailSess(email) {
                 <el-form-item label="OTP 等待(秒)" style="margin: 0">
                   <el-input-number v-model="form.otpTimeout" :min="15" :max="300" size="small" />
                 </el-form-item>
+                <el-form-item label="手动输入等待(秒)" style="margin: 0">
+                  <el-input-number v-model="form.manualTimeout" :min="60" :max="900" :step="60" size="small" />
+                </el-form-item>
                 <el-form-item label="语言 (Accept-Language)" style="margin: 0">
                   <el-select v-model="form.lang" size="small" style="width: 100px">
                     <el-option label="ja (推荐)" value="ja" />
@@ -191,9 +228,11 @@ async function copyEmailSess(email) {
             </div>
 
             <el-button type="primary" :loading="starting || runningSingle" @click="run">
-              开始注册
+              {{ runningSingle ? '注册进行中' : form.emailMode === 'custom' || form.otpMode === 'manual' ? '发送验证码并开始' : '开始注册' }}
             </el-button>
           </el-form>
+
+          <VerificationPanel />
 
           <el-alert
             v-if="lastRunResult && !lastRunResult.error"

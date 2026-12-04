@@ -9,6 +9,9 @@ const defaults = {
   lang: 'ja',
   impersonate: 'chrome142',
   // 单次注册选项
+  emailMode: 'pool',
+  otpMode: 'auto',
+  manualTimeout: 300,
   redeemMode: 'pool',          // 'pool' | 'single' | 'none'
   inviteCode: '',
   autoPoolOwnCode: true,

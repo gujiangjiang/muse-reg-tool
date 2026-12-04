@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { createSSE } from '@/api/request'
+import { getRunState } from '@/api/register'
 import { useStatsStore } from './stats'
 
 let _logId = 0
 const MAX_LOGS = 2500
+const SINGLE_RUN_KEY = 'muse_active_single_run'
 
 function classify(line) {
   const l = (line || '').toLowerCase()
@@ -27,9 +29,13 @@ export const useRuntimeStore = defineStore('runtime', () => {
   const lastRunResult = ref(null)
   const dataVersion = ref(0)
   const runningSingle = ref(false)
+  const singleRunId = ref(null)
+  const singleVerification = ref(null)
 
   const runStreams = new Map()
-  let singleRunId = null
+  let singlePollTimer = null
+  let singlePollingEnabled = true
+  let singleEventVersion = 0
   let autoEs = null
   let reconnectTimer = null
   let autoStreamEnabled = false
@@ -42,22 +48,72 @@ export const useRuntimeStore = defineStore('runtime', () => {
   function bumpData() { dataVersion.value++ }
   function dismissBanner() { banner.value = '' }
 
-  function closeRunStream(runId) {
+  function closeRunStream(runId, { finish = true } = {}) {
     const es = runStreams.get(runId)
     if (es) { try { es.close() } catch (_) {} }
     runStreams.delete(runId)
-    if (singleRunId === runId) {
-      singleRunId = null
+    if (finish && singleRunId.value === runId) {
+      singleRunId.value = null
       runningSingle.value = false
+      singleVerification.value = null
+      if (singlePollTimer) clearTimeout(singlePollTimer)
+      singlePollTimer = null
+      try { sessionStorage.removeItem(SINGLE_RUN_KEY) } catch (_) {}
     }
+  }
+
+  async function refreshSingleState() {
+    const runId = singleRunId.value
+    if (!runId || !singlePollingEnabled) return
+    const eventVersion = singleEventVersion
+    try {
+      const state = await getRunState(runId)
+      if (singleRunId.value !== runId || !singlePollingEnabled) return
+      if (eventVersion === singleEventVersion) singleVerification.value = state.verification
+      if (state.status !== 'running') {
+        if (state.result) lastRunResult.value = state.result
+        closeRunStream(runId)
+        useStatsStore().refresh()
+        bumpData()
+      } else if (!runStreams.has(runId)) {
+        streamRun(runId)
+      }
+    } catch (e) {
+      if (e.status === 404 && singleRunId.value === runId) {
+        lastRunResult.value = { error: '任务不存在或服务已重启，请重新开始注册' }
+        closeRunStream(runId)
+      }
+    }
+  }
+
+  function pollSingleState() {
+    const runId = singleRunId.value
+    singlePollTimer = setTimeout(async () => {
+      singlePollTimer = null
+      await refreshSingleState()
+      if (singlePollingEnabled && singleRunId.value === runId && !singlePollTimer) pollSingleState()
+    }, 2000)
+  }
+
+  function restoreSingleRun() {
+    if (singleRunId.value) return
+    let saved = null
+    try { saved = sessionStorage.getItem(SINGLE_RUN_KEY) } catch (_) {}
+    if (saved) streamRun(saved)
   }
 
   function streamRun(runId, { single = true } = {}) {
     if (runStreams.has(runId)) return
-    if (single) {
-      if (singleRunId) closeRunStream(singleRunId)
-      singleRunId = runId
+    if (single && singleRunId.value !== runId) {
+      singlePollingEnabled = true
+      singleEventVersion++
+      if (singleRunId.value) closeRunStream(singleRunId.value)
+      singleRunId.value = runId
       runningSingle.value = true
+      singleVerification.value = null
+      try { sessionStorage.setItem(SINGLE_RUN_KEY, runId) } catch (_) {}
+      refreshSingleState()
+      pollSingleState()
     }
     const es = createSSE(`/api/runs/${runId}/stream`, {
       log: (e) => {
@@ -69,8 +125,15 @@ export const useRuntimeStore = defineStore('runtime', () => {
       status: (e) => {
         try {
           const d = JSON.parse(e.data)
+          const isSingle = single && singleRunId.value === runId
+          if (isSingle && ['verification_required', 'verification_cleared'].includes(d.kind)) {
+            singleEventVersion++
+            // 重连时队列可能仍有旧提示；以服务端当前快照恢复输入区。
+            refreshSingleState()
+          }
           if (d.kind === 'done') {
-            lastRunResult.value = {
+            if (isSingle) { singleEventVersion++; singleVerification.value = null }
+            if (isSingle) lastRunResult.value = {
               email: d.email,
               status: d.status,
               stage: d.stage,
@@ -89,7 +152,8 @@ export const useRuntimeStore = defineStore('runtime', () => {
               'ok',
             )
           } else if (d.kind === 'error') {
-            lastRunResult.value = {
+            if (isSingle) { singleEventVersion++; singleVerification.value = null }
+            if (isSingle) lastRunResult.value = {
               email: d.email,
               error: d.message,
               category: d.category,
@@ -112,7 +176,7 @@ export const useRuntimeStore = defineStore('runtime', () => {
         bumpData()
       },
     }, () => {
-      closeRunStream(runId)
+      closeRunStream(runId, { finish: !single })
     })
     runStreams.set(runId, es)
   }
@@ -162,16 +226,20 @@ export const useRuntimeStore = defineStore('runtime', () => {
   }
 
   function disconnectStreams() {
+    singlePollingEnabled = false
     autoStreamEnabled = false
     if (reconnectTimer) clearTimeout(reconnectTimer)
     reconnectTimer = null
     if (autoEs) { try { autoEs.close() } catch (_) {} }
     autoEs = null
-    for (const runId of runStreams.keys()) closeRunStream(runId)
+    if (singlePollTimer) clearTimeout(singlePollTimer)
+    singlePollTimer = null
+    for (const runId of runStreams.keys()) closeRunStream(runId, { finish: false })
   }
 
   return {
-    logs, autoStatus, banner, lastRunResult, dataVersion, runningSingle,
+    logs, autoStatus, banner, lastRunResult, dataVersion, runningSingle, singleRunId, singleVerification,
     addLog, clearLogs, bumpData, dismissBanner, streamRun, connectAutoStream, disconnectStreams,
+    refreshSingleState, restoreSingleRun,
   }
 })
