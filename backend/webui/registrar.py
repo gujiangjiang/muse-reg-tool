@@ -119,7 +119,10 @@ def _do_register(
         root_logger.addHandler(handler)
         if root_logger.level > logging.INFO or root_logger.level == 0:
             root_logger.setLevel(logging.INFO)
-        mail = None if manual_otp else create_mail_provider(mail_source, db.get_mail_settings(), account)
+        settings = options.get("mail_settings")
+        if settings is None:
+            settings = db.get_mail_settings()
+        mail = None if manual_otp else create_mail_provider(mail_source, settings, account)
         log.info(f"[register] 邮箱来源: {'自定义邮箱' if custom_email else mail_source}，"
                  f"验证码: {'手动输入' if manual_otp else '自动读取'}")
 
@@ -282,10 +285,14 @@ def _do_register(
 
 
 def start_registration(account: dict, options: dict) -> str:
+    options = dict(options)
     run_id = uuid.uuid4().hex[:12]
     log_file = LOG_DIR / f"{run_id}.log"
     created = False
     try:
+        if options.get("email_mode") != "custom":
+            options["mail_source"] = options.get("mail_source") or account.get("kind") or db.get_setting("mail_source", db.DEFAULT_MAIL_SOURCE)
+            options.setdefault("mail_settings", db.get_mail_settings())
         db.create_run(run_id, account["email"], str(log_file))
         created = True
 

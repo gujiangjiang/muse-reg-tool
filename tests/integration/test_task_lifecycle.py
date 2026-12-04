@@ -53,3 +53,23 @@ def test_log_creation_failure_emits_end_and_releases_claim(task_store, monkeypat
     assert db.get_account(account["email"])["status"] == "available"
     assert None in list(messages.queue)
     assert registrar._current_run.run_id is None
+
+
+def test_claimed_provider_and_settings_are_frozen_before_thread_runs(task_store, monkeypatch):
+    db, registrar = task_store
+    account = db.claim_account("task@example.test")
+    captured = []
+
+    class DeferredThread:
+        def __init__(self, *, args, **kwargs):
+            captured.append(args[2])
+        def start(self):
+            pass
+
+    db.set_setting("mail_source", "cf_temp")
+    db.set_setting("cf_admin_token", "before")
+    monkeypatch.setattr(registrar.threading, "Thread", DeferredThread)
+    registrar.start_registration(account, {})
+    db.set_setting("cf_admin_token", "after")
+    assert captured[0]["mail_source"] == "icloud_relay"
+    assert captured[0]["mail_settings"]["cf_admin_token"] == "before"

@@ -343,7 +343,7 @@ class AutoLoopController:
                     if self._stop_event.is_set():
                         return
 
-                mail_source = db.get_setting("mail_source", db.DEFAULT_MAIL_SOURCE)
+                mail_source = (current_account or {}).get("kind") or db.get_setting("mail_source", db.DEFAULT_MAIL_SOURCE)
                 try:
                     pooled = get_provider_class(mail_source).pooled
                 except MailProviderError as exc:
@@ -399,6 +399,7 @@ class AutoLoopController:
 
                 run_options = dict(self._options)
                 run_options["proxy"] = proxy_line or ""
+                run_options["mail_source"] = mail_source
 
                 try:
                     run_id = registrar.start_registration(current_account, run_options)
