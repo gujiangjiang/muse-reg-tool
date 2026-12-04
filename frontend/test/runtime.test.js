@@ -4,9 +4,10 @@ import test from 'node:test'
 import vm from 'node:vm'
 
 // 用可控的 SSE、HTTP 和计时器验收状态交互，避免依赖浏览器或真实服务。
-const source = readFileSync(new URL('../src/stores/runtime.js', import.meta.url), 'utf8')
-  .replace(/^import .+\n/gm, '')
-  .replace('export const useRuntimeStore', 'const useRuntimeStore')
+const source = ['runtime/logs.js', 'runtime/autoStream.js', 'runtime.js'].map(path =>
+  readFileSync(new URL(`../src/stores/${path}`, import.meta.url), 'utf8')
+    .replace(/^import .+\n/gm, '').replace(/^export /gm, ''),
+).join('\n')
 
 function harness(savedRun = null) {
   const streams = []
@@ -135,4 +136,37 @@ test('组件卸载后返回的状态请求不会重建连接和轮询', async ()
   assert.equal(streams.length, 1)
   assert.equal(streams[0].closed, true)
   assert.equal(timers.size, 0)
+})
+
+test('批量连接重连仅由当前连接负责，卸载取消重连和任务连接', async () => {
+  const { store, streams, timers } = harness()
+  store.connectAutoStream()
+  const old = streams[0]
+  store.connectAutoStream()
+  assert.equal(old.closed, true)
+  old.onError()
+  assert.equal(timers.size, 0)
+  const current = streams[1]
+  current.handlers.run_started({ data: JSON.stringify({ worker_id: 0, email: 'A', proxy: 'proxy', run_id: 'batch' }) })
+  assert.equal(streams[2].path, '/api/runs/batch/stream')
+  assert.equal(store.runningSingle.value, false)
+  current.handlers.circuit_break({ data: JSON.stringify({ reason: 'offline pause' }) })
+  assert.equal(store.banner.value, 'offline pause')
+  current.onError()
+  assert.equal(timers.size, 1)
+  store.disconnectStreams()
+  assert.equal(timers.size, 0)
+  assert.equal(streams[2].closed, true)
+})
+
+test('日志按原顺序保留最近 2500 条，清空后编号继续递增', () => {
+  const { store } = harness()
+  for (let index = 0; index < 2502; index++) store.addLog(`line ${index}`)
+  assert.equal(store.logs.value.length, 2500)
+  assert.equal(store.logs.value[0].text, 'line 2')
+  const lastId = store.logs.value.at(-1).id
+  store.clearLogs()
+  store.addLog('失败')
+  assert.equal(store.logs.value[0].id, lastId + 1)
+  assert.equal(store.logs.value[0].kind, 'err')
 })

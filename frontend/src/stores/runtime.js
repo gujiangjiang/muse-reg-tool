@@ -3,21 +3,13 @@ import { ref } from 'vue'
 import { createSSE } from '@/api/request'
 import { getRunState } from '@/api/runs'
 import { useStatsStore } from './stats'
+import { useRuntimeLogs } from './runtime/logs'
+import { useAutoStream } from './runtime/autoStream'
 
-let _logId = 0
-const MAX_LOGS = 2500
 const SINGLE_RUN_KEY = 'muse_active_single_run'
 
-function classify(line) {
-  const l = (line || '').toLowerCase()
-  if (l.includes('error') || l.includes('❌') || l.includes('失败') || l.includes('拒绝')) return 'err'
-  if (l.includes('warning') || l.includes('warn') || l.includes('⚠️') || l.includes('waitlist')) return 'warn'
-  if (l.includes('✅') || l.includes('成功') || l.includes('完成') || l.includes('活号') || l.includes('✨')) return 'ok'
-  return ''
-}
-
 export const useRuntimeStore = defineStore('runtime', () => {
-  const logs = ref([])
+  const { logs, addLog, clearLogs } = useRuntimeLogs()
   const autoStatus = ref({
     state: 'stopped',
     registered_ok: 0,
@@ -36,15 +28,6 @@ export const useRuntimeStore = defineStore('runtime', () => {
   let singlePollTimer = null
   let singlePollingEnabled = true
   let singleEventVersion = 0
-  let autoEs = null
-  let reconnectTimer = null
-  let autoStreamEnabled = false
-
-  function addLog(text, kind) {
-    logs.value.push({ id: ++_logId, text, kind: kind ?? classify(text) })
-    if (logs.value.length > MAX_LOGS) logs.value.splice(0, logs.value.length - MAX_LOGS)
-  }
-  function clearLogs() { logs.value = [] }
   function bumpData() { dataVersion.value++ }
   function dismissBanner() { banner.value = '' }
 
@@ -181,57 +164,13 @@ export const useRuntimeStore = defineStore('runtime', () => {
     runStreams.set(runId, es)
   }
 
-  function connectAutoStream() {
-    autoStreamEnabled = true
-    if (reconnectTimer) clearTimeout(reconnectTimer)
-    reconnectTimer = null
-    if (autoEs) { try { autoEs.close() } catch (_) {} }
-    const es = createSSE('/api/auto/stream', {
-      state: (e) => {
-        try { autoStatus.value = JSON.parse(e.data) } catch (_) {}
-      },
-      run_started: (e) => {
-        try {
-          const d = JSON.parse(e.data)
-          addLog(`[W${d.worker_id}] 启动注册 ${d.email} (代理=${d.proxy})`, 'evt')
-          streamRun(d.run_id, { single: false })
-        } catch (_) {}
-      },
-      run_finished: (e) => {
-        try {
-          const d = JSON.parse(e.data)
-          let tag = '[失败]'
-          let level = 'err'
-          if (d.ok) { tag = '[成功]'; level = 'ok' }
-          else if (d.category === 'region_waitlist') { tag = '[地区受限保留]'; level = 'warn' }
-          addLog(`[W${d.worker_id}] ${tag} ${d.email}`, level)
-          useStatsStore().refresh()
-          bumpData()
-        } catch (_) {}
-      },
-      circuit_break: (e) => {
-        try {
-          const d = JSON.parse(e.data)
-          addLog(`[批量暂停] ${d.reason}`, 'warn')
-          banner.value = d.reason
-        } catch (_) {}
-      },
-    }, () => {
-      if (autoEs !== es) return
-      try { es.close() } catch (_) {}
-      autoEs = null
-      if (autoStreamEnabled) reconnectTimer = setTimeout(connectAutoStream, 2000)
-    })
-    autoEs = es
-  }
+  const { connectAutoStream, disconnectAutoStream } = useAutoStream({
+    autoStatus, banner, addLog, streamRun, bumpData, refreshStats: () => useStatsStore().refresh(),
+  })
 
   function disconnectStreams() {
     singlePollingEnabled = false
-    autoStreamEnabled = false
-    if (reconnectTimer) clearTimeout(reconnectTimer)
-    reconnectTimer = null
-    if (autoEs) { try { autoEs.close() } catch (_) {} }
-    autoEs = null
+    disconnectAutoStream()
     if (singlePollTimer) clearTimeout(singlePollTimer)
     singlePollTimer = null
     for (const runId of runStreams.keys()) closeRunStream(runId, { finish: false })
