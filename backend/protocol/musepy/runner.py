@@ -182,16 +182,17 @@ class BatchRunner:
     def _pick_proxy(self, *, current=None, avoid=None):
         for _ in range(400):
             line = random.choice(self.PX)
-            if line in self._pool_bad or line == avoid:
-                continue
-            if line != current:
-                with self._lk:
-                    if line in self._proxy_claims:
-                        continue
+            with self._lk:
+                if line in self._pool_bad or line == avoid:
+                    continue
+                if line != current and line in self._proxy_claims:
+                    continue
+                self._proxy_claims.add(line)
             ip, ok = self._resolve_ip(line)
             if not ok:
                 with self._lk:
                     self._pool_bad.add(line)
+                    self._proxy_claims.discard(line)
                 continue
             with self._lk:
                 self._proxy_claims.add(line)
