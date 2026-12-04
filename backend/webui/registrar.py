@@ -100,23 +100,24 @@ def _do_register(
 ):
     _current_run.run_id = run_id
 
-    handler = QueueLogHandler(run_id, log_file)
-    handler.setLevel(logging.INFO)
+    handler = None
     root_logger = logging.getLogger()
-    root_logger.addHandler(handler)
-    if root_logger.level > logging.INFO or root_logger.level == 0:
-        root_logger.setLevel(logging.INFO)
 
     log = logging.getLogger("registrar")
     email = account["email"]
-    mail_source = options.get("mail_source") or db.get_setting("mail_source", db.DEFAULT_MAIL_SOURCE)
     custom_email = options.get("email_mode") == "custom"
     manual_otp = custom_email or options.get("otp_mode") == "manual"
     is_pooled = False
 
     flow: Optional[MuseFlow] = None
     try:
+        mail_source = options.get("mail_source") or db.get_setting("mail_source", db.DEFAULT_MAIL_SOURCE)
         is_pooled = not custom_email and get_provider_class(mail_source).pooled
+        handler = QueueLogHandler(run_id, log_file)
+        handler.setLevel(logging.INFO)
+        root_logger.addHandler(handler)
+        if root_logger.level > logging.INFO or root_logger.level == 0:
+            root_logger.setLevel(logging.INFO)
         mail = None if manual_otp else create_mail_provider(mail_source, db.get_mail_settings(), account)
         log.info(f"[register] 邮箱来源: {'自定义邮箱' if custom_email else mail_source}，"
                  f"验证码: {'手动输入' if manual_otp else '自动读取'}")
@@ -257,7 +258,10 @@ def _do_register(
         err = str(exc)
         log.error(f"[register] 未预期异常: {err}\n{traceback.format_exc()}")
         if is_pooled:
-            db.mark_failed(email, f"[unknown] {err}")
+            if flow is None:
+                db.release_unused(email)
+            else:
+                db.mark_failed(email, f"[unknown] {err}")
         db.finish_run(run_id, "failed", err, category="unknown", stage="unknown", email=email)
         _emit_status(run_id, "error", {"email": email, "message": err, "category": "unknown"})
 
@@ -266,8 +270,9 @@ def _do_register(
             _run_verifications.pop(run_id, None)
             _finished_queues[run_id] = time.monotonic()
         try:
-            root_logger.removeHandler(handler)
-            handler.close()
+            if handler is not None:
+                root_logger.removeHandler(handler)
+                handler.close()
         except Exception:
             pass
         _queue_message(run_id, None)
@@ -278,29 +283,42 @@ def _do_register(
 def start_registration(account: dict, options: dict) -> str:
     run_id = uuid.uuid4().hex[:12]
     log_file = LOG_DIR / f"{run_id}.log"
-    db.create_run(run_id, account["email"], str(log_file))
+    created = False
+    try:
+        db.create_run(run_id, account["email"], str(log_file))
+        created = True
 
-    q: queue.Queue = queue.Queue(maxsize=2500)
-    with _lock:
-        # 允许刷新后继续订阅，同时限制无人订阅的已结束任务占用内存。
-        completed = sorted(_finished_queues, key=_finished_queues.get, reverse=True)
-        for index, old_run_id in enumerate(completed):
-            if index >= 100 or time.monotonic() - _finished_queues[old_run_id] > 900:
-                _finished_queues.pop(old_run_id, None)
-                _run_queues.pop(old_run_id, None)
-        _run_queues[run_id] = q
-        if options.get("interactive"):
-            _run_verifications[run_id] = RunVerification(
-                lambda kind, payload: _emit_status(run_id, kind, payload)
-            )
+        q: queue.Queue = queue.Queue(maxsize=2500)
+        with _lock:
+            # 允许刷新后继续订阅，同时限制无人订阅的已结束任务占用内存。
+            completed = sorted(_finished_queues, key=_finished_queues.get, reverse=True)
+            for index, old_run_id in enumerate(completed):
+                if index >= 100 or time.monotonic() - _finished_queues[old_run_id] > 900:
+                    _finished_queues.pop(old_run_id, None)
+                    _run_queues.pop(old_run_id, None)
+            _run_queues[run_id] = q
+            if options.get("interactive"):
+                _run_verifications[run_id] = RunVerification(
+                    lambda kind, payload: _emit_status(run_id, kind, payload)
+                )
 
-    th = threading.Thread(
-        target=_do_register,
-        args=(run_id, account, options, log_file),
-        daemon=True,
-        name=f"register-{run_id}",
-    )
-    th.start()
+        th = threading.Thread(
+            target=_do_register,
+            args=(run_id, account, options, log_file),
+            daemon=True,
+            name=f"register-{run_id}",
+        )
+        th.start()
+    except Exception:
+        with _lock:
+            _run_queues.pop(run_id, None)
+            _run_verifications.pop(run_id, None)
+            _finished_queues.pop(run_id, None)
+        if options.get("email_mode") != "custom" and account.get("kind") != "manual":
+            db.release_unused(account["email"])
+        if created:
+            db.finish_run(run_id, "failed", "任务线程启动失败", category="unknown", stage="initialized")
+        raise
     return run_id
 
 
