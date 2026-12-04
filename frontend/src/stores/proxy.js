@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
+import { readStoredJson, writeStored } from '../utils/storage.js'
 
 const KEY = 'muse_proxy_pool_v1'
 
@@ -11,15 +12,14 @@ function dedup(arr) {
 }
 
 export const useProxyStore = defineStore('proxy', () => {
-  let saved = []
-  try { saved = JSON.parse(localStorage.getItem(KEY) || '[]') } catch (_) { saved = [] }
+  const saved = readStoredJson(KEY, [], value => Array.isArray(value) && value.every(item => typeof item === 'string'))
 
   const list = ref(saved)
   const text = computed(() => list.value.join('\n'))
   const count = computed(() => list.value.length)
 
   watch(list, (v) => {
-    try { localStorage.setItem(KEY, JSON.stringify(v)) } catch (_) {}
+    writeStored(KEY, JSON.stringify(v))
   }, { deep: true })
 
   function setFromText(s) {

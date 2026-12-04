@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, watch } from 'vue'
+import { readStoredJson, writeStored } from '../utils/storage.js'
 
 const KEY = 'muse_register_form_v2'
 
@@ -39,8 +40,7 @@ export function proxyText(form) {
 }
 
 export const useFormStore = defineStore('form', () => {
-  let saved = {}
-  try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') } catch (_) { saved = {} }
+  const saved = readStoredJson(KEY, {}, value => value !== null && typeof value === 'object' && !Array.isArray(value))
   const form = reactive({ ...defaults, ...saved })
 
   watch(() => form.proxy, (v) => {
@@ -48,7 +48,7 @@ export const useFormStore = defineStore('form', () => {
   })
 
   watch(form, (v) => {
-    try { localStorage.setItem(KEY, JSON.stringify(v)) } catch (_) {}
+    writeStored(KEY, JSON.stringify(v))
   }, { deep: true })
 
   return { form }
