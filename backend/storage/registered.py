@@ -1,3 +1,4 @@
+from .serialization import registered_record
 """SQLite registered responsibilities; public compatibility remains in webui.db."""
 import json
 import time
@@ -218,16 +219,7 @@ def list_registered_full(limit: int = 5000) -> list[dict]:
     )
     out = []
     for row in cur.fetchall():
-        d = dict(row)
-        if d.get("extra_json"):
-            try:
-                d["extra"] = json.loads(d["extra_json"])
-            except Exception:
-                d["extra"] = {}
-        else:
-            d["extra"] = {}
-        d.pop("extra_json", None)
-        out.append(d)
+        out.append(registered_record(row))
     return out
 
 
@@ -249,16 +241,7 @@ def list_registered_by_emails(emails: list[str]) -> list[dict]:
             part,
         )
         for row in cur.fetchall():
-            d = dict(row)
-            if d.get("extra_json"):
-                try:
-                    d["extra"] = json.loads(d["extra_json"])
-                except Exception:
-                    d["extra"] = {}
-            else:
-                d["extra"] = {}
-            d.pop("extra_json", None)
-            out.append(d)
+            out.append(registered_record(row))
 
     out.sort(key=lambda d: d.get("created_at") or 0, reverse=True)
     return out
@@ -275,16 +258,7 @@ def get_registered(email: str) -> Optional[dict]:
     row = cur.fetchone()
     if not row:
         return None
-    out = dict(row)
-    if out.get("extra_json"):
-        try:
-            out["extra"] = json.loads(out["extra_json"])
-        except Exception:
-            out["extra"] = {}
-    else:
-        out["extra"] = {}
-    out.pop("extra_json", None)
-    return out
+    return registered_record(row)
 
 
 def delete_registered(email: str) -> bool:
