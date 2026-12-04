@@ -525,10 +525,10 @@ class MuseClient:
             headers=self._h(HEADERS_JSON),
             data=json.dumps({"code": code, "supportsRedemptionStatus": True}, separators=(",", ":")),
         )
-        if r.status_code == 200 and '"success":true' in r.text:
-            return True, "redeemed"
         data = self._json(r)
-        return False, data.get("reason") or f"http-{r.status_code}"
+        if r.status_code == 200 and isinstance(data, dict) and data.get("success") is True:
+            return True, "redeemed"
+        return False, (data.get("reason") if isinstance(data, dict) else None) or f"http-{r.status_code}"
 
     def scratch_code(self):
         r = self.s.post(
