@@ -368,6 +368,11 @@ class CFTempEmailProvider(MailProvider):
                         continue
                     self._seen_mail_ids.add(mid)
 
+                    if issued_after is not None:
+                        timestamp = self._mail_epoch(mail)
+                        if timestamp is not None and timestamp < issued_after - 2:
+                            continue
+
                     raw = str(mail.get("raw") or "")
                     otp = extract_otp(raw)
                     if otp:
