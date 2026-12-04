@@ -105,6 +105,7 @@ class CFTempEmailProvider(MailProvider):
         self.last_persona = None
 
         # 用 curl_cffi 模拟 Chrome 指纹，过 CF Bot Fight Mode
+        self._owns_session = session is None
         if session is not None:
             self._session = session
         else:
@@ -137,6 +138,11 @@ class CFTempEmailProvider(MailProvider):
             "content-type": "application/json",
             "x-admin-auth": self.admin_token,
         }
+
+    def close(self) -> None:
+        if self._owns_session and self._session is not None:
+            self._owns_session = False
+            self._session.close()
 
     def _request(self, method: str, path: str, **kwargs):
         """统一请求：curl_cffi 优先，urllib 兜底。"""

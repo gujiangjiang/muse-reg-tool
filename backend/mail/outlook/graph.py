@@ -140,7 +140,7 @@ def _graph_list_messages(access_token: str, folder: str, timeout: float = 15) ->
         "Authorization": f"Bearer {access_token}",
         "Accept": "application/json",
     })
-    resp = urllib.request.urlopen(req, timeout=timeout)
-    data = json.loads(resp.read())
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read())
     value = data.get("value") or []
     return value if isinstance(value, list) else []

@@ -21,6 +21,7 @@ from backend.mail.providers import (  # noqa: E402
 from . import db  # noqa: E402
 from .verification import RunVerification, VerificationCancelled, VerificationConflict
 from .streams import RunEvents
+from backend.mail.contracts import close_provider
 from backend.paths import log_directory  # noqa: E402
 
 _run_queues: dict[str, queue.Queue] = {}
@@ -111,6 +112,7 @@ def _do_register(
     is_pooled = False
 
     flow: Optional[MuseFlow] = None
+    mail = None
     try:
         mail_source = options.get("mail_source") or db.get_setting("mail_source", db.DEFAULT_MAIL_SOURCE)
         is_pooled = not custom_email and get_provider_class(mail_source).pooled
@@ -270,6 +272,7 @@ def _do_register(
         _emit_status(run_id, "error", {"email": email, "message": err, "category": "unknown"})
 
     finally:
+        close_provider(mail)
         with _lock:
             _run_verifications.pop(run_id, None)
             _finished_queues[run_id] = time.monotonic()

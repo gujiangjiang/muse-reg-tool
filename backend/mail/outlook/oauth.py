@@ -19,8 +19,8 @@ def _request_access_token(refresh_token: str, client_id: str, scope: str) -> dic
                 "scope": scope,
             }).encode()
             req = urllib.request.Request(endpoint, data=body)
-            resp = urllib.request.urlopen(req, timeout=15)
-            data = json.loads(resp.read())
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read())
             if data.get("access_token"):
                 return data
             last_error = f"no access_token from {endpoint}"

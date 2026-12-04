@@ -246,8 +246,21 @@ class MailProvider(ABC):
     # （auth_flow 目前不读它，纯占位。）
     last_persona = None
 
+    def close(self) -> None:
+        """Release provider-owned resources; stateless providers need no action."""
+
     def __repr__(self) -> str:
         return (
             f"<{self.__class__.__name__} kind={self.kind} "
             f"pooled={self.pooled} ephemeral={self.ephemeral}>"
         )
+
+
+def close_provider(provider):
+    """Best-effort cleanup must never replace a task's recorded outcome."""
+    try:
+        close = getattr(provider, "close", None)
+        if callable(close):
+            close()
+    except Exception:
+        pass

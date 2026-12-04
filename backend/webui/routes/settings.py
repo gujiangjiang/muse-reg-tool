@@ -1,5 +1,6 @@
 """Domain HTTP endpoints with original paths and response contracts."""
 from __future__ import annotations
+from backend.mail.contracts import close_provider
 from fastapi import APIRouter
 from fastapi import HTTPException
 from backend.mail.providers import MailProviderError, create_mail_provider, get_provider_class, list_pooled_providers, list_providers
@@ -46,11 +47,14 @@ def api_test_mail():
             f"{provider_cls.display_name} 属于号池类型，导入时自动校验格式，无需单独测试全局连通性",
         )
 
+    provider = None
     try:
         provider = create_mail_provider(mail_source, db.get_mail_settings())
         result = provider.self_test()
     except Exception as e:
         raise HTTPException(500, f"测试失败: {e}")
+    finally:
+        close_provider(provider)
 
     if not result.get("ok"):
         raise HTTPException(500, result.get("message") or "连接失败")
