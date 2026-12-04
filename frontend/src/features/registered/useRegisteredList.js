@@ -1,6 +1,6 @@
 import { onActivated, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { listRegistered, deleteRegistered, bulkDeleteRegistered } from '@/api/register'
+import { listRegistered, deleteRegistered, bulkDeleteRegistered } from '@/api/registered'
 import { usePaginatedList } from '@/composables/usePaginatedList'
 
 export const REGISTERED_PAGE_SIZE = 20

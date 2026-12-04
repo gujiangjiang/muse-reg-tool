@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { getRegistered } from '@/api/register'
+import { getRegistered } from '@/api/registered'
 import { copyText } from '@/utils/clipboard'
 
 export function useCredentials({ errorPrefix = '加载凭证失败: ' } = {}) {

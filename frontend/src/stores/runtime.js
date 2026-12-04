@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { createSSE } from '@/api/request'
-import { getRunState } from '@/api/register'
+import { getRunState } from '@/api/runs'
 import { useStatsStore } from './stats'
 
 let _logId = 0

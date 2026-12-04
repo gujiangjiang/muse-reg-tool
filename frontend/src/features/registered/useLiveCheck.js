@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { checkLive } from '@/api/register'
+import { checkLive } from '@/api/registered'
 import { proxyText } from '@/stores/form'
 
 export function useLiveCheck({ rows, selected, form, statsStore }) {

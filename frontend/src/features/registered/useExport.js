@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { bulkDeleteAccounts } from '@/api/accounts'
-import { bulkDeleteRegistered, exportRegistered, listExportFormats } from '@/api/register'
+import { bulkDeleteRegistered, exportRegistered, listExportFormats } from '@/api/registered'
 import { b64ToBytes, saveBlob } from '@/utils/download'
 
 export function useExport({ selected, confirm, statsStore, runtime, load }) {

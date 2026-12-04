@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { redeemRegistered } from '@/api/register'
+import { redeemRegistered } from '@/api/registered'
 import { proxyText } from '@/stores/form'
 
 export function useRedemption({ form, invites, statsStore, load }) {
