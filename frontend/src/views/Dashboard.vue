@@ -6,6 +6,7 @@ import { useStatsStore } from '@/stores/stats'
 import { useRuntimeStore } from '@/stores/runtime'
 import StatusDot from '@/components/StatusDot.vue'
 import { ArrowRight } from '@/icons/registry'
+import { autoStateLabel as stateLabel, autoStateType as stateType } from '@/domain/status'
 
 const router = useRouter()
 const { stats, invites, registered } = storeToRefs(useStatsStore())
@@ -25,12 +26,8 @@ const setupSteps = [
   { title: '启动任务', description: '先用一条任务检查配置，再按需开始批量运行。', icon: 'VideoPlay', to: '/register', help: 'verification' },
 ]
 
-const autoStateLabel = computed(() => ({
-  stopped: '未运行', running: '运行中', paused: '已暂停',
-}[autoStatus.value.state] || autoStatus.value.state))
-const autoStateType = computed(() => ({
-  stopped: 'info', running: 'success', paused: 'warning',
-}[autoStatus.value.state] || 'info'))
+const autoStateLabel = computed(() => stateLabel(autoStatus.value.state))
+const autoStateType = computed(() => stateType(autoStatus.value.state))
 </script>
 
 <template>

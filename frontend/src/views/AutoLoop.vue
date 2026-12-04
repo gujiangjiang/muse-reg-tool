@@ -10,6 +10,7 @@ import { useStatsStore } from '@/stores/stats'
 import { useRuntimeStore } from '@/stores/runtime'
 import LogPanel from '@/components/LogPanel.vue'
 import StatusDot from '@/components/StatusDot.vue'
+import { autoStateLabel, autoStateType } from '@/domain/status'
 
 const router = useRouter()
 const { form } = storeToRefs(useFormStore())
@@ -25,12 +26,8 @@ const canPause = computed(() => st.value === 'running')
 const canResume = computed(() => st.value === 'paused')
 const canStop = computed(() => st.value !== 'stopped')
 
-const stateLabel = computed(() => ({
-  stopped: '未运行', running: '运行中', paused: '已暂停',
-}[st.value] || st.value))
-const stateType = computed(() => ({
-  stopped: 'info', running: 'success', paused: 'warning',
-}[st.value] || 'info'))
+const stateLabel = computed(() => autoStateLabel(st.value))
+const stateType = computed(() => autoStateType(st.value))
 
 const workers = computed(() => Array.isArray(autoStatus.value.workers) ? autoStatus.value.workers : [])
 
