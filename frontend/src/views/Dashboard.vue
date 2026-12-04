@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import { useStatsStore } from '@/stores/stats'
 import { useRuntimeStore } from '@/stores/runtime'
 import StatusDot from '@/components/StatusDot.vue'
-import { ArrowRight } from '@element-plus/icons-vue'
+import { ArrowRight } from '@/icons/registry'
 
 const router = useRouter()
 const { stats, invites, registered } = storeToRefs(useStatsStore())

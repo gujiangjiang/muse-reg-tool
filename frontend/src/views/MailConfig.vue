@@ -2,6 +2,7 @@
 import { computed, onActivated, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getMailConfig, getMailProviders, saveMailConfig, testMail } from '@/api/settings'
+import AppIcon from '@/components/AppIcon.vue'
 import FooterToolbar from '@/components/FooterToolbar.vue'
 import { useRouter } from 'vue-router'
 
@@ -154,13 +155,13 @@ load()
           v-if="current && !current.pooled && fields.length"
           type="warning" :closable="false" show-icon
           title="自建邮箱需确保域名 catch-all 收件转发正常，能接收来自 muse.ai / meta.com 的验证码邮件。"
-        />
+        ><template #icon><AppIcon name="Warning" /></template></el-alert>
 
         <el-alert
           v-if="current && current.pooled"
           type="info" :closable="false" show-icon
           :title="`${current.display_name} 无需配置全局密钥，请前往「导入邮箱」页一键同步 4173 或粘贴邮箱列表。`"
-        />
+        ><template #icon><AppIcon name="InfoFilled" /></template></el-alert>
       </el-form>
     </el-card>
 

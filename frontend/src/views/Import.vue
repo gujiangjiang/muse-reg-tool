@@ -3,6 +3,7 @@ import { computed, onActivated, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { importAccounts, syncLocalIcloud } from '@/api/accounts'
 import { getMailProviders } from '@/api/settings'
+import AppIcon from '@/components/AppIcon.vue'
 import { useStatsStore } from '@/stores/stats'
 import { useRuntimeStore } from '@/stores/runtime'
 import { useRoute, useRouter } from 'vue-router'
@@ -180,6 +181,7 @@ async function doImport() {
         title="以下行格式不合法，整批已拒绝（号池未被修改）"
         @close="errors = []"
       >
+        <template #icon><AppIcon name="CircleClose" /></template>
         <ul class="err-list">
           <li v-for="e in errors" :key="e.line">
             <b>第 {{ e.line }} 行</b>：{{ e.error }}

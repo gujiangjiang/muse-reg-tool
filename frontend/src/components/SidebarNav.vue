@@ -1,8 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { APP_NAME } from '@/config/app'
-import captainLogo from '@/assets/captain-logo.png'
+import { APP_ICON, APP_NAME } from '@/config/app'
 
 defineProps({ collapsed: Boolean, closeable: Boolean })
 const emit = defineEmits(['navigate', 'close'])
@@ -20,7 +19,7 @@ const supportRoutes = computed(() => router.getRoutes().filter(r => r.meta.foote
   <div class="navigation" :class="{ collapsed }">
     <div class="brand-row">
       <router-link to="/" class="brand" :aria-label="`${APP_NAME} 首页`" @click="emit('navigate')">
-        <img :src="captainLogo" alt="" class="brand-logo" />
+        <img :src="APP_ICON" alt="" class="brand-logo" />
         <span v-if="!collapsed" class="brand-copy">
           <strong>{{ APP_NAME }}</strong>
           <span>邮箱与账号管理工作台</span>

@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Muse Reg Tool",
+  "short_name": "Muse Reg",
+  "description": "邮箱与账号管理工作台",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#f4f6fb",
+  "theme_color": "#14245b",
+  "icons": [
+    {
+      "src": "/static/icons/muse-reg.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

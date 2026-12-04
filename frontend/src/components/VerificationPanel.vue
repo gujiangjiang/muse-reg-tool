@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus'
 import { cancelVerification, submitVerification } from '@/api/register'
+import AppIcon from '@/components/AppIcon.vue'
 import { useRuntimeStore } from '@/stores/runtime'
 
 const runtime = useRuntimeStore()
@@ -87,7 +88,9 @@ async function cancel() {
     </div>
     <div class="mono verification-email">{{ prompt.email }}</div>
     <p class="hint">{{ instructions }}</p>
-    <el-alert v-if="prompt.message" :title="prompt.message" type="info" :closable="false" show-icon />
+    <el-alert v-if="prompt.message" :title="prompt.message" type="info" :closable="false" show-icon>
+      <template #icon><AppIcon name="InfoFilled" /></template>
+    </el-alert>
     <el-form label-position="top" class="verification-form" @submit.prevent="submit(choosingMethod ? 'select_method' : 'code')">
       <el-form-item v-if="choosingMethod" label="二次认证方式">
         <el-select v-model="methodId" :disabled="busy" style="width: 100%" aria-label="二次认证方式">

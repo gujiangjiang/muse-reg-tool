@@ -5,7 +5,8 @@ import { storeToRefs } from 'pinia'
 import { useThemeStore } from '@/stores/theme'
 import { useStatsStore } from '@/stores/stats'
 import { useRuntimeStore } from '@/stores/runtime'
-import { Menu, Search } from '@element-plus/icons-vue'
+import { Menu, Search } from '@/icons/registry'
+import AppIcon from '@/components/AppIcon.vue'
 import SidebarNav from '@/components/SidebarNav.vue'
 
 const route = useRoute()
@@ -130,7 +131,9 @@ onUnmounted(() => {
         <el-alert
           v-if="banner" :title="banner" type="warning" show-icon
           class="circuit-banner" @close="runtime.dismissBanner"
-        />
+        >
+          <template #icon><AppIcon name="Warning" /></template>
+        </el-alert>
         <router-view v-slot="{ Component }">
           <keep-alive>
             <component :is="Component" />

@@ -7,29 +7,21 @@ import 'element-plus/theme-chalk/dark/css-vars.css'
 import './styles/theme.css'
 import 'nprogress/nprogress.css'
 
-// 只注册实际用到的图标（动态 <component :is="name"> 需要全局注册）
-import {
-  Platform, Fold, Expand, Moon, Sunny, User, ArrowDown,
-  Odometer, Upload, VideoPlay, MagicStick, Connection, Files,
-  CircleCheck, Document, Message, Iphone, Share,
-  Loading, Select, CircleClose, Refresh, CopyDocument,
-  Bell, Close, Download, Delete, InfoFilled, Ticket, QuestionFilled, Present,
-} from '@element-plus/icons-vue'
-
 import App from './App.vue'
 import router from './router'
-
-const ICONS = {
-  Platform, Fold, Expand, Moon, Sunny, User, ArrowDown,
-  Odometer, Upload, VideoPlay, MagicStick, Connection, Files,
-  CircleCheck, Document, Message, Iphone, Share,
-  Loading, Select, CircleClose, Refresh, CopyDocument,
-  Bell, Close, Download, Delete, InfoFilled, Ticket, QuestionFilled, Present,
-}
+import { icons } from './icons/registry'
 
 const app = createApp(App)
-for (const [name, comp] of Object.entries(ICONS)) app.component(name, comp)
+for (const [name, component] of Object.entries(icons)) app.component(name, component)
 
 app.use(createPinia())
 app.use(router)
 app.mount('#app')
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/service-worker.js').catch((error) => {
+      console.warn('PWA service worker registration failed:', error)
+    })
+  })
+}

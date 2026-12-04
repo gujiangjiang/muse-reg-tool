@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowDown, ArrowRight, CopyDocument, Search } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowRight, CopyDocument, Search } from '@/icons/registry'
 import { helpCategories, helpGuides, filterHelpGuides } from '@/content/help'
 import { copyText } from '@/api/request'
 

@@ -1,8 +1,7 @@
 <script setup>
 import { useRouter } from 'vue-router'
-import { ArrowRight, Link } from '@element-plus/icons-vue'
-import { APP_NAME, APP_VERSION, PROJECT_URL } from '@/config/app'
-import captainLogo from '@/assets/captain-logo.png'
+import { ArrowRight, Link } from '@/icons/registry'
+import { APP_ICON, APP_NAME, APP_VERSION, PROJECT_URL } from '@/config/app'
 
 const router = useRouter()
 const features = [
@@ -24,7 +23,7 @@ const features = [
 
     <section class="about-hero">
       <div class="product-identity">
-        <img :src="captainLogo" alt="Muse Reg Tool 标志" class="product-logo" />
+        <img :src="APP_ICON" alt="Muse Reg Tool 标志" class="product-logo" />
         <div>
           <div class="product-title">
             <h2>{{ APP_NAME }}</h2>
