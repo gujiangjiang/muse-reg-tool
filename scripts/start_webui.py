@@ -103,7 +103,7 @@ def main():
     if ":" in browser_host and not browser_host.startswith("["):
         browser_host = f"[{browser_host}]"
     url = f"http://{browser_host}:{args.port}/"
-    print(f"\n🔔 Muse 批量注册 WebUI 启动中...")
+    print(f"\n🔔 Muse Reg Tool 启动中...")
     print(f"   访问: {url}\n")
 
     stopped = threading.Event()

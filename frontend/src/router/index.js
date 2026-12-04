@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import NProgress from 'nprogress'
+import { APP_NAME } from '@/config/app'
 
 NProgress.configure({ showSpinner: false, trickleSpeed: 120, minimum: 0.15 })
 
@@ -64,6 +65,18 @@ const routes = [
     component: () => import('@/views/MailConfig.vue'),
     meta: { title: '邮箱配置', icon: 'Message', group: '配置' },
   },
+  {
+    path: '/help',
+    name: 'help',
+    component: () => import('@/views/Help.vue'),
+    meta: { title: '帮助', icon: 'QuestionFilled', group: '支持', footer: true },
+  },
+  {
+    path: '/about',
+    name: 'about',
+    component: () => import('@/views/About.vue'),
+    meta: { title: '关于', icon: 'InfoFilled', group: '支持', footer: true },
+  },
 ]
 
 const router = createRouter({
@@ -73,7 +86,7 @@ const router = createRouter({
 
 router.beforeEach((to, from, next) => {
   NProgress.start()
-  if (to.meta?.title) document.title = `${to.meta.title} · Muse Register`
+  document.title = to.meta?.title ? `${to.meta.title} · ${APP_NAME}` : APP_NAME
   next()
 })
 router.afterEach(() => {

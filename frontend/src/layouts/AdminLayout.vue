@@ -1,11 +1,12 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { useThemeStore } from '@/stores/theme'
 import { useStatsStore } from '@/stores/stats'
 import { useRuntimeStore } from '@/stores/runtime'
-import captainLogo from '@/assets/captain-logo.png'
+import { Menu, Search } from '@element-plus/icons-vue'
+import SidebarNav from '@/components/SidebarNav.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,20 +18,11 @@ const { banner } = storeToRefs(runtime)
 
 const collapse = ref(false)
 const tipDismissed = ref(false)
-
-const GROUP_ORDER = ['概览', '注册', '数据', '配置']
-const groups = computed(() => {
-  const map = {}
-  for (const r of router.getRoutes()) {
-    if (!r.meta?.title) continue
-    const g = r.meta.group || '其他'
-    ;(map[g] ||= []).push(r)
-  }
-  return GROUP_ORDER.filter((g) => map[g]).map((g) => ({ name: g, items: map[g] }))
-})
-
-const activeMenu = computed(() => route.path)
+const isMobile = ref(window.matchMedia('(max-width: 760px)').matches)
+const mobileMenuOpen = ref(false)
+const content = ref(null)
 const crumb = computed(() => [route.meta.group, route.meta.title].filter(Boolean))
+const showRegionTip = computed(() => ['/register', '/auto', '/proxy'].includes(route.path))
 
 const menuOptions = computed(() =>
   router.getRoutes()
@@ -50,43 +42,53 @@ const statPills = computed(() => [
   { label: '可兑余量', value: invites.value.remaining_uses, type: 'info' },
 ])
 
+let mediaQuery
+function onViewportChange(event) {
+  isMobile.value = event.matches
+  mobileMenuOpen.value = false
+}
+watch(() => route.fullPath, async () => {
+  mobileMenuOpen.value = false
+  await nextTick()
+  content.value?.$el.scrollTo({ top: 0 })
+})
+
 onMounted(() => {
+  mediaQuery = window.matchMedia('(max-width: 760px)')
+  isMobile.value = mediaQuery.matches
+  mediaQuery.addEventListener('change', onViewportChange)
   theme.apply()
   statsStore.startPolling()
   runtime.connectAutoStream()
 })
 
 onUnmounted(() => {
+  mediaQuery?.removeEventListener('change', onViewportChange)
   statsStore.stopPolling()
   runtime.disconnectStreams()
 })
 </script>
 <template>
   <el-container class="admin">
-    <el-aside :width="collapse ? '64px' : '220px'" class="sidebar">
-      <div class="brand" :class="{ mini: collapse }">
-        <span class="logo">
-          <img :src="captainLogo" alt="logo" class="logo-img" />
-        </span>
-        <span v-if="!collapse" class="brand-name">Muse JP Reg</span>
-      </div>
-      <el-scrollbar>
-        <el-menu :default-active="activeMenu" router :collapse="collapse" class="side-menu">
-          <el-menu-item-group v-for="grp in groups" :key="grp.name" :title="collapse ? '' : grp.name">
-            <el-menu-item v-for="r in grp.items" :key="r.path" :index="r.path">
-              <el-icon><component :is="r.meta.icon" /></el-icon>
-              <template #title>{{ r.meta.title }}</template>
-            </el-menu-item>
-          </el-menu-item-group>
-        </el-menu>
-      </el-scrollbar>
+    <el-aside v-if="!isMobile" :width="collapse ? '72px' : '236px'" class="sidebar">
+      <SidebarNav :collapsed="collapse" />
     </el-aside>
+    <el-drawer
+      v-model="mobileMenuOpen" direction="ltr" size="260px" :with-header="false"
+      class="mobile-navigation" aria-label="导航菜单"
+    >
+      <SidebarNav closeable @navigate="mobileMenuOpen = false" @close="mobileMenuOpen = false" />
+    </el-drawer>
 
-    <el-container>
+    <el-container class="workspace">
       <el-header class="topbar">
         <div class="left">
-          <el-button text @click="collapse = !collapse">
-            <el-icon :size="18"><Fold v-if="!collapse" /><Expand v-else /></el-icon>
+          <el-button
+            text circle :aria-label="isMobile ? '打开导航' : collapse ? '展开侧栏' : '收起侧栏'"
+            :aria-expanded="isMobile ? mobileMenuOpen : !collapse"
+            @click="isMobile ? mobileMenuOpen = true : collapse = !collapse"
+          >
+            <el-icon :size="19"><Menu v-if="isMobile" /><Fold v-else-if="!collapse" /><Expand v-else /></el-icon>
           </el-button>
           <el-breadcrumb separator="/">
             <el-breadcrumb-item v-for="c in crumb" :key="c">{{ c }}</el-breadcrumb-item>
@@ -95,8 +97,9 @@ onUnmounted(() => {
         <div class="right">
           <el-select
             v-model="search" filterable clearable placeholder="搜索菜单"
-            size="small" class="search-box" @change="onSearch"
+            size="small" class="search-box" aria-label="搜索菜单" @change="onSearch"
           >
+            <template #prefix><el-icon><Search /></el-icon></template>
             <el-option v-for="o in menuOptions" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
           <div class="pills">
@@ -105,22 +108,22 @@ onUnmounted(() => {
             </el-tag>
           </div>
           <el-tooltip :content="theme.dark ? '浅色模式' : '深色模式'">
-            <el-button circle text @click="theme.toggle">
+            <el-button circle text :aria-label="theme.dark ? '切换浅色模式' : '切换深色模式'" @click="theme.toggle">
               <el-icon :size="18"><Moon v-if="!theme.dark" /><Sunny v-else /></el-icon>
             </el-button>
           </el-tooltip>
         </div>
       </el-header>
 
-      <el-main class="content">
-        <div v-if="!tipDismissed" class="tip-banner">
+      <el-main ref="content" class="content" id="main-content">
+        <div v-if="showRegionTip && !tipDismissed" class="tip-banner">
           <div class="tip-content">
             <el-icon :size="16" style="color: #409eff; flex-shrink: 0"><InfoFilled /></el-icon>
             <span>
-              <b>协议提示</b>：注册 <code>muse.ai</code> 请优先使用 <b>日本 (JP) 代理节点</b>（免绑卡直过）；非开放地区引导后会进入 <code>waitlist</code> 候补状态。
+              <b>地区提示</b>：请使用稳定的目标地区代理。账号是否进入候补（waitlist），以服务端返回结果为准。
             </span>
           </div>
-          <el-button text size="small" class="tip-close" @click="tipDismissed = true">
+          <el-button text size="small" class="tip-close" aria-label="关闭地区提示" @click="tipDismissed = true">
             <el-icon :size="14"><Close /></el-icon>
           </el-button>
         </div>
@@ -139,60 +142,32 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.admin { height: 100vh; }
+.admin { height: 100vh; height: 100dvh; overflow: hidden; }
+.workspace { min-width: 0; }
 .sidebar {
   background: var(--app-sidebar-bg);
   border-right: 1px solid var(--app-border);
   display: flex;
   flex-direction: column;
-  transition: width 0.2s;
-}
-.brand {
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 18px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--app-title);
-  border-bottom: 1px solid var(--app-border);
-  white-space: nowrap;
+  transition: width 0.2s ease;
   overflow: hidden;
 }
-.brand .logo {
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
-  background: #0a1128;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  overflow: hidden;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
-}
-.brand .logo .logo-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.brand.mini { justify-content: center; padding: 0; }
-.side-menu { border-right: none; }
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   background: var(--app-header-bg);
   border-bottom: 1px solid var(--app-border);
-  padding: 0 16px;
+  padding: 0 24px;
+  height: 66px;
+  flex-shrink: 0;
 }
-.topbar .left { display: flex; align-items: center; gap: 12px; }
-.topbar .right { display: flex; align-items: center; gap: 14px; }
+.topbar .left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.topbar .right { display: flex; align-items: center; gap: 16px; }
 .search-box { width: 180px; }
 .pills { display: flex; gap: 6px; }
 .pills b { color: inherit; }
-.content { background: var(--app-content-bg); padding: 16px; }
+.content { background: var(--app-content-bg); padding: 26px; min-width: 0; scroll-behavior: smooth; }
 .circuit-banner { margin-bottom: 14px; }
 .tip-banner {
   display: flex;
@@ -210,10 +185,16 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  line-height: 1.7;
 }
 .tip-close { flex-shrink: 0; }
-@media (max-width: 768px) {
+@media (max-width: 1200px) {
+  .pills { display: none; }
+}
+@media (max-width: 760px) {
   .pills, .search-box { display: none; }
+  .content { padding: 18px 12px; }
+  .topbar { height: 58px; padding: 0 12px; }
+  .topbar .left { gap: 8px; }
 }
 </style>

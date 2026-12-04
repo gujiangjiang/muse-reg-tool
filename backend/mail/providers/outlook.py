@@ -512,7 +512,7 @@ class OutlookMailProvider(MailProvider):
     """
 
     kind = "outlook"
-    display_name = "Outlook 接码池"
+    display_name = "Hotmail / Outlook 接码池"
     pooled = True          # 号是买来的，用完/废了要换下一个
     ephemeral = False      # 地址固定，OpenAI 可能识别为已有账号
 

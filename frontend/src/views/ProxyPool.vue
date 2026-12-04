@@ -5,7 +5,9 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useProxyStore, isValidProxy, proxyScheme } from '@/stores/proxy'
 import { testProxies } from '@/api/proxy'
 import { copyText } from '@/api/request'
+import { useRouter } from 'vue-router'
 
+const router = useRouter()
 const proxyStore = useProxyStore()
 const { list, count } = storeToRefs(proxyStore)
 
@@ -69,14 +71,24 @@ function editInDraft() {
 
 <template>
   <div class="page">
+    <header class="page-heading">
+      <div>
+        <p class="page-eyebrow">网络配置</p>
+        <h1>代理池</h1>
+        <p class="page-subtitle">统一管理批量任务使用的代理，检查连通性和出口 IP。</p>
+      </div>
+      <el-button @click="router.push({ path: '/help', query: { topic: 'proxy' } })">
+        <el-icon><QuestionFilled /></el-icon>代理导入说明
+      </el-button>
+    </header>
     <el-row :gutter="16">
       <el-col :md="10" style="margin-bottom: 16px">
         <el-card shadow="never">
-          <template #header><span class="section-title" style="margin: 0">批量导入 sticky 代理池</span></template>
+          <template #header><span class="section-title" style="margin: 0">批量导入代理</span></template>
           <p class="hint" style="line-height: 1.65">
-            <b>建议优先配置日本 (JP) 节点</b>（免绑卡直接通过引导，不进 waitlist）。<br />
+            使用稳定且符合目标地区要求的节点，实际可用性以服务端返回为准。<br />
             支持以下任意格式（每行一条）：<br />
-            · <code>host:port:user:pass</code>（对齐 <code>muse-protocol</code> 的 <code>proxies.txt</code>）<br />
+             · <code>host:port:user:pass</code>（四段认证格式）<br />
             · <code>http://user:pass@host:port</code> 或 <code>host:port</code><br />
             · <code>socks5://user:pass@host:port</code>（自动转 <code>socks5h://</code> 远端 DNS）
           </p>
@@ -89,6 +101,7 @@ function editInDraft() {
             <el-button @click="append">追加合并</el-button>
             <el-button @click="editInDraft">载入当前池</el-button>
           </div>
+          <p class="hint" style="margin: 14px 0 0">代理池保存在当前浏览器中，供批量任务使用。单次任务请在「单次注册」中填写代理。</p>
         </el-card>
       </el-col>
 

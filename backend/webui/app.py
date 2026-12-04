@@ -1,4 +1,4 @@
-"""Muse 批量注册 WebUI FastAPI 主服务（默认监听 127.0.0.1:8766）。"""
+"""Muse Reg Tool FastAPI 主服务（默认监听 127.0.0.1:8766）。"""
 from __future__ import annotations
 
 import asyncio
@@ -48,7 +48,7 @@ from backend.paths import FRONTEND_DIST  # noqa: E402
 
 STATIC_DIR = FRONTEND_DIST
 
-app = FastAPI(title="Muse Register WebUI", docs_url=None, redoc_url=None)
+app = FastAPI(title="Muse Reg Tool", docs_url=None, redoc_url=None)
 
 
 # ════════════════════════ 请求模型 ════════════════════════

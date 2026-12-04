@@ -76,7 +76,7 @@ def test_db_and_fastapi_routes():
 
             # 1) 静态首页 + 健康检查
             r_root = client.get("/")
-            assert r_root.status_code == 200 and "Muse Register" in r_root.text
+            assert r_root.status_code == 200 and "Muse Reg Tool" in r_root.text
             r_health = client.get("/api/health")
             assert r_health.status_code == 200 and r_health.json()["ok"] is True
 

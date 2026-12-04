@@ -3,6 +3,9 @@ import { computed, onActivated, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getMailConfig, getMailProviders, saveMailConfig, testMail } from '@/api/settings'
 import FooterToolbar from '@/components/FooterToolbar.vue'
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
 
 const providers = ref([])
 const source = ref('icloud_relay')
@@ -98,6 +101,14 @@ load()
 
 <template>
   <div class="page" v-loading="loading">
+    <header class="page-heading">
+      <div>
+        <p class="page-eyebrow">收码设置</p>
+        <h1>邮箱配置</h1>
+        <p class="page-subtitle">选择自动收码使用的邮箱来源，保存后对新任务生效。</p>
+      </div>
+      <el-button @click="router.push({ path: '/help', query: { topic: 'quickstart' } })">配置帮助</el-button>
+    </header>
     <el-card shadow="never" style="max-width: 720px">
       <template #header>
         <span class="section-title" style="margin: 0">邮箱来源配置</span>

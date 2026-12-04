@@ -3,7 +3,7 @@
   "version": "2.5.1",
   "private": true,
   "type": "module",
-  "description": "Muse.ai 批量自动注册与邀请码裂变控制台 (Vue3 + Element Plus)",
+  "description": "Muse Reg Tool 邮箱、代理与账号管理工作台 (Vue3 + Element Plus)",
   "scripts": {
     "dev": "vite",
     "test": "node --test test/*.test.js",

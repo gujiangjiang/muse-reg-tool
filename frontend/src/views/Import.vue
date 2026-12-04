@@ -5,7 +5,10 @@ import { importAccounts, syncLocalIcloud } from '@/api/accounts'
 import { getMailProviders } from '@/api/settings'
 import { useStatsStore } from '@/stores/stats'
 import { useRuntimeStore } from '@/stores/runtime'
+import { useRoute, useRouter } from 'vue-router'
 
+const route = useRoute()
+const router = useRouter()
 const statsStore = useStatsStore()
 const runtime = useRuntimeStore()
 
@@ -30,7 +33,7 @@ async function loadProviders() {
   try {
     const r = await getMailProviders(true)
     providers.value = r.providers || []
-    const cur = r.current
+    const cur = route.query.kind || r.current
     kind.value = providers.value.some((p) => p.kind === cur)
       ? cur
       : (providers.value[0]?.kind || 'icloud_relay')
@@ -101,6 +104,16 @@ async function doImport() {
 
 <template>
   <div class="page">
+    <header class="page-heading">
+      <div>
+        <p class="page-eyebrow">邮箱管理</p>
+        <h1>导入邮箱</h1>
+        <p class="page-subtitle">按来源分批粘贴邮箱列表，或从本地 iCloud 工作台同步。</p>
+      </div>
+      <el-button @click="router.push({ path: '/help', query: { topic: kind === 'outlook' ? 'outlook' : 'icloud' } })">
+        <el-icon><QuestionFilled /></el-icon>查看导入说明
+      </el-button>
+    </header>
     <el-card shadow="never" style="margin-bottom: 16px">
       <template #header>
         <span class="section-title" style="margin: 0">一键从本地 iCloud 服务 (4173) 同步</span>
@@ -124,7 +137,7 @@ async function doImport() {
 
       <el-form label-position="top" style="margin-bottom: 4px">
         <el-form-item label="邮箱来源">
-          <el-select v-model="kind" style="width: 280px" placeholder="请选择">
+          <el-select v-model="kind" style="width: min(280px, 100%)" placeholder="请选择">
             <el-option
               v-for="p in providers"
               :key="p.kind"
@@ -133,7 +146,7 @@ async function doImport() {
             />
           </el-select>
           <span class="hint" style="margin-left: 12px">
-            支持 <code>email----OTP源URL</code>（兼容 <code>muse-protocol</code> 的 <code>otp-urls.txt</code> 与第三方 iCloud 中转链接）
+            {{ kind === 'outlook' ? 'Hotmail / Outlook 使用四段格式，请保留客户端 ID 和刷新令牌。' : 'iCloud 使用邮箱与取件链接两段格式，每行一条。' }}
           </span>
         </el-form-item>
       </el-form>
@@ -142,6 +155,7 @@ async function doImport() {
         每行一个，{{ current.line_segments }} 段（用 <code>----</code> 分隔）：
         <code>{{ current.import_hint || '' }}</code>
       </p>
+      <p class="hint">导入后，请到「邮箱配置」选择任务使用的来源并保存。每批最多 5,000 条，单行错误会拒绝整批。</p>
 
       <el-input
         v-model="text"

@@ -15,7 +15,7 @@
   --brand-dark: #1d4fc4;
   --app-sidebar-bg: #ffffff;
   --app-header-bg: #ffffff;
-  --app-content-bg: #f5f6f8;
+  --app-content-bg: #f5f7fb;
   --app-border: var(--el-border-color-light);
   --app-title: var(--el-text-color-primary);
   /* 日志：中性深色终端风 */
@@ -44,6 +44,18 @@ html, body, #app {
 body {
   background: var(--app-content-bg);
   color: var(--el-text-color-primary);
+}
+
+a:focus-visible, button:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.mobile-navigation .el-drawer__body { padding: 0; background: var(--app-sidebar-bg); }
+.page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+.page-eyebrow { margin: 0 0 9px; color: var(--brand); font-size: 11px; font-weight: 700; letter-spacing: 1.6px; }
+.page-heading h1 { margin: 0; color: var(--app-title); font-size: 27px; font-weight: 650; letter-spacing: -0.6px; line-height: 1.35; }
+.page-subtitle { margin: 10px 0 0; color: var(--el-text-color-secondary); font-size: 13px; line-height: 1.8; }
+.page .el-card { border-radius: 12px; }
+@media (max-width: 760px) {
+  .page-heading { flex-direction: column; gap: 16px; margin-bottom: 20px; }
+  .page-heading h1 { font-size: 24px; }
 }
 
 /* 统计卡片 */

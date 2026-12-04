@@ -76,6 +76,10 @@ macOS / Linux 可用 `lsof -nP -iTCP:8766 -sTCP:LISTEN` 查询占用进程，并
 
 ## 使用流程
 
+控制台左下角提供「帮助」和「关于」。帮助内置快速开始、iCloud 批量导入、Hotmail / Outlook 四段导入、代理池格式与保存、手动验证、邀请码及结果导出说明，支持关键词搜索、分类和复制示例；导入邮箱、代理池及邮箱配置页也可直接打开对应指南。窄屏下点击左上角导航按钮访问这些入口。
+
+「关于」显示当前构建版本、GitHub 项目、许可证与上游致谢。界面统一使用 Muse Reg Tool 名称；软件版本随前端构建更新。
+
 1. 使用邮箱池或自动收码时，在「邮箱配置」选择来源并保存配置；密钥字段回显为 `***`，保留该占位符不会覆盖已存密钥。单独注册自定义邮箱可直接按下方说明操作。
 2. 号池类型的邮箱先在「导入邮箱」添加，格式如下；Cloudflare 临时邮箱按配置创建。
 3. 按需设置代理及邀请码，再从「单次注册」或「全自动批量」启动任务。
@@ -87,7 +91,7 @@ macOS / Linux 可用 `lsof -nP -iTCP:8766 -sTCP:LISTEN` 查询占用进程，并
 # iCloud 中继，每行两段
 user@icloud.com----https://otp.example/latest
 
-# Outlook，每行四段
+# Hotmail / Outlook，每行四段，邮箱来源选择「Hotmail / Outlook 接码池」
 user@outlook.com----password----client_id----refresh_token
 ```
 
