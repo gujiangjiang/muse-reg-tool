@@ -2,7 +2,8 @@
 import { usePaginatedList } from '@/composables/usePaginatedList'
 import { computed, onActivated, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import { useConfirm } from '@/composables/useConfirm'
 import {
   listRegistered, getRegistered, deleteRegistered,
   bulkDeleteRegistered, bulkDeleteAccounts, checkLive,
@@ -150,15 +151,7 @@ async function submitRedeem() {
   }
 }
 
-async function confirm(msg) {
-  try {
-    await ElMessageBox.confirm(msg, '确认', {
-      type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消',
-      customClass: 'confirm-multiline',
-    })
-    return true
-  } catch (_) { return false }
-}
+const confirm = useConfirm({ customClass: 'confirm-multiline' })
 
 async function deleteOne(email) {
   if (!(await confirm(`删除 ${email} 的注册结果？`))) return

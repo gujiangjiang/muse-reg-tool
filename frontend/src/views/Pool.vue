@@ -3,7 +3,8 @@ import { usePaginatedList } from '@/composables/usePaginatedList'
 import { computed, onActivated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import { useConfirm } from '@/composables/useConfirm'
 import {
   listAccounts, deleteAccount, bulkDeleteAccounts, resetFailed,
   resetAccount, bulkResetAccounts, releaseStale,
@@ -62,10 +63,7 @@ const load = usePaginatedList({
 
 function afterMutate() { load(); statsStore.refresh() }
 
-async function confirm(msg, title = '确认') {
-  try { await ElMessageBox.confirm(msg, title, { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' }); return true }
-  catch (_) { return false }
-}
+const confirm = useConfirm()
 
 async function resetFailedAll() {
   if (!(await confirm('把所有 failed 号重置为 available？'))) return

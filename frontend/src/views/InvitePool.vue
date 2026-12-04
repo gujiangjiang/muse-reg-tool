@@ -2,7 +2,8 @@
 import { usePaginatedList } from '@/composables/usePaginatedList'
 import { computed, onActivated, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import { useConfirm } from '@/composables/useConfirm'
 import { listInvites, importInvites, deleteInvites, resetInvites } from '@/api/invites'
 import { copyText, fmtTime } from '@/api/request'
 import { useStatsStore } from '@/stores/stats'
@@ -63,12 +64,7 @@ async function doImport() {
   }
 }
 
-async function confirm(msg) {
-  try {
-    await ElMessageBox.confirm(msg, '确认', { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' })
-    return true
-  } catch (_) { return false }
-}
+const confirm = useConfirm()
 
 async function deleteSelected() {
   const codes = selected.value.map((r) => r.code)

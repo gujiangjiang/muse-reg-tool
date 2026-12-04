@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
+import { useConfirm } from '@/composables/useConfirm'
 import { useProxyStore, isValidProxy, proxyScheme } from '@/stores/proxy'
 import { testProxies } from '@/api/proxy'
 import { copyText } from '@/api/request'
@@ -55,13 +56,14 @@ function append() {
   draft.value = ''
   ElMessage.success(`已追加 ${r.added} 个新代理`)
 }
+const confirm = useConfirm()
 async function clearAll() {
   if (!count.value) return
+  if (!(await confirm(`确定清空全部 ${count.value} 个代理？`))) return
   try {
-    await ElMessageBox.confirm(`确定清空全部 ${count.value} 个代理？`, '确认', { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' })
     proxyStore.clear()
     ElMessage.success('已清空')
-  } catch (_) {}
+  } catch (e) { ElMessage.error(e.message) }
 }
 function editInDraft() {
   draft.value = proxyStore.text
