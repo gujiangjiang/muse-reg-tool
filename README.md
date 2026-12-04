@@ -22,23 +22,34 @@
 ```text
 .
 ├── backend/                      # Python 后端
-│   ├── core/config.py            # 全局配置
+│   ├── core/                     # 配置、阶段策略与姓名数据
 │   ├── integrations/icloud.py    # 本地 iCloud 集成
 │   ├── mail/
 │   │   ├── compat/               # 旧邮箱入口的兼容封装
-│   │   └── providers/            # Outlook / iCloud / Cloudflare Provider
-│   ├── network/                  # fingerprint.py / http_client.py
+│   │   ├── providers/            # Outlook / iCloud / Cloudflare Provider
+│   │   ├── relay/                # 日期、HTML/JSON 解析与取件传输
+│   │   └── outlook/              # OAuth、Graph、IMAP 与邮件解析
+│   ├── network/                  # 代理、TLS 重试与 HTTP 工具
 │   ├── paths.py                  # 源码、静态资源及运行数据路径
 │   ├── protocol/musepy/          # Muse 协议、验证码、事件与批量执行
-│   ├── registration/flow.py      # 单账号注册业务流程
-│   └── webui/                    # FastAPI、SQLite、任务控制器与 SSE
+│   ├── registration/             # 注册门面、阶段编排、验证、兑换及维护
+│   ├── storage/                  # 连接、迁移与各领域持久化
+│   └── webui/                    # FastAPI 装配与兼容入口
+│       ├── routes/               # 八个领域路由
+│       ├── schemas/              # 请求模型
+│       ├── services/             # 统计、测活、补兑与导出编排
+│       └── auto/                 # 批量代理、事件快照及 worker
 ├── frontend/                     # 独立 Vue 前端工程
 │   ├── public/                   # PWA manifest 与 SVG 应用图标
 │   ├── pwa/                      # Service worker 源码
 │   ├── src/
 │   │   ├── icons/                # 自绘 SVG 图标路径与注册模块
 │   │   ├── components/           # 页面共享组件
-│   │   └── views/                # 控制台页面
+│   │   ├── views/                # 控制台页面
+│   │   ├── features/registered/  # 注册结果列表、测活、补兑与导出
+│   │   ├── composables/          # 分页、确认与按需读取凭证
+│   │   ├── stores/               # Pinia 状态与日志、批量 SSE 协作模块
+│   │   └── api/                  # 领域请求与兼容入口
 │   ├── test/                     # 前端单元测试
 │   └── dist/                     # 后端托管的生产构建资源
 ├── scripts/                      # 服务启动与维护入口
@@ -48,10 +59,13 @@
 │   └── windows/                  # Windows 启停脚本
 ├── tests/
 │   ├── integration/              # 数据库、API 和跨模块离线测试
-│   └── unit/                     # 协议与调度测试
+│   ├── unit/                     # 协议、邮箱、流程与调度测试
+│   └── contracts/                # OpenAPI 与邮箱元数据基线
 ├── requirements/                 # runtime.txt / dev.txt
 ├── docs/
 │   ├── guide.md                  # 使用与开发指南
+│   ├── architecture.md           # 模块边界、共享状态与兼容约定
+│   ├── verification.md           # 架构重构验收与本地联调清单
 │   └── changelog.md              # 版本变更记录
 ├── var/                          # 本地运行数据（运行时创建，Git 忽略）
 │   ├── webui.db                   # SQLite 数据库
@@ -73,6 +87,7 @@
 - [使用流程](docs/guide.md#使用流程)：邮箱配置、导入、注册与结果管理。
 - [数据目录与配置](docs/guide.md#数据目录与配置)：数据库、日志、环境变量及本地 iCloud 同步。
 - [开发与验收](docs/guide.md#开发与验收)：离线测试、前端构建及 CI。
+- [架构与维护](docs/architecture.md) · [重构验收与本地联调](docs/verification.md)
 - [变更记录](docs/changelog.md) · [维护约定](AGENTS.md)
 
 ## 致谢
