@@ -1,4 +1,5 @@
 <script setup>
+import { usePaginatedList } from '@/composables/usePaginatedList'
 import { computed, onActivated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -51,25 +52,13 @@ async function loadProviders() {
   } catch (_) { /* 拿不到就退化成显示原始 kind 字符串 */ }
 }
 
-async function load(resetPage) {
-  if (resetPage) page.value = 1
-  loading.value = true
-  try {
-    const { items, total: t, by_kind } = await listAccounts({
-      status: statusFilter.value,
-      kind: kindFilter.value,
-      limit: PAGE_SIZE,
-      offset: (page.value - 1) * PAGE_SIZE,
-    })
-    rows.value = items
-    total.value = t
-    byKind.value = by_kind || {}
-  } catch (e) {
-    ElMessage.error(e.message)
-  } finally {
-    loading.value = false
-  }
-}
+const load = usePaginatedList({
+  page, loading,
+  request: listAccounts,
+  params: () => ({ status: statusFilter.value, kind: kindFilter.value, limit: PAGE_SIZE, offset: (page.value - 1) * PAGE_SIZE }),
+  apply: ({ items, total: t, by_kind }) => { rows.value = items; total.value = t; byKind.value = by_kind || {} },
+  onError: e => ElMessage.error(e.message),
+})
 
 function afterMutate() { load(); statsStore.refresh() }
 

@@ -1,4 +1,5 @@
 <script setup>
+import { usePaginatedList } from '@/composables/usePaginatedList'
 import { computed, onActivated, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -50,21 +51,13 @@ const LIVE_TYPE = {
 
 function liveOf(row) { return row.live_check || null }
 
-async function load(resetPage) {
-  if (resetPage) page.value = 1
-  loading.value = true
-  try {
-    const r = await listRegistered({
-      limit: PAGE_SIZE,
-      offset: (page.value - 1) * PAGE_SIZE,
-      filter: filter.value,
-    })
-    rows.value = r.items || []
-    total.value = r.total || 0
-    if (r.summary) summary.value = r.summary
-  } catch (e) { ElMessage.error(e.message) }
-  finally { loading.value = false }
-}
+const load = usePaginatedList({
+  page, loading,
+  request: listRegistered,
+  params: () => ({ limit: PAGE_SIZE, offset: (page.value - 1) * PAGE_SIZE, filter: filter.value }),
+  apply: r => { rows.value = r.items || []; total.value = r.total || 0; if (r.summary) summary.value = r.summary },
+  onError: e => ElMessage.error(e.message),
+})
 
 function collectEmails(mode) {
   if (mode === 'selected') return selected.value.map((r) => r.email)

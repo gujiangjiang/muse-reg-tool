@@ -1,4 +1,5 @@
 <script setup>
+import { usePaginatedList } from '@/composables/usePaginatedList'
 import { computed, onActivated, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -35,24 +36,13 @@ const availableCodesText = computed(() =>
   rows.value.filter((r) => r.status === 'available').map((r) => r.code).join('\n'),
 )
 
-async function load(resetPage = false) {
-  if (resetPage) page.value = 1
-  loading.value = true
-  try {
-    const r = await listInvites({
-      status: statusFilter.value,
-      limit: PAGE_SIZE,
-      offset: (page.value - 1) * PAGE_SIZE,
-    })
-    rows.value = r.items || []
-    total.value = r.total || 0
-    if (r.stats) inviteStats.value = r.stats
-  } catch (e) {
-    ElMessage.error(e.message)
-  } finally {
-    loading.value = false
-  }
-}
+const load = usePaginatedList({
+  page, loading,
+  request: listInvites,
+  params: () => ({ status: statusFilter.value, limit: PAGE_SIZE, offset: (page.value - 1) * PAGE_SIZE }),
+  apply: r => { rows.value = r.items || []; total.value = r.total || 0; if (r.stats) inviteStats.value = r.stats },
+  onError: e => ElMessage.error(e.message),
+})
 
 async function doImport() {
   if (!draft.value.trim()) {
