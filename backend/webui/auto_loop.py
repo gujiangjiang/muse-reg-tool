@@ -21,25 +21,10 @@ from backend.mail.providers import MailProviderError, get_provider_class
 from backend.network.proxy_cli import proxy_endpoint
 
 from . import db, registrar
+from .auto import events, proxy_pool
+from .auto.state import AutoLoopState, parse_proxy_pool as _parse_proxy_pool
 
 logger = logging.getLogger("auto_loop")
-
-
-class AutoLoopState:
-    STOPPED = "stopped"
-    RUNNING = "running"
-    PAUSED = "paused"
-
-
-def _parse_proxy_pool(text: str) -> list[str]:
-    out: list[str] = []
-    seen: set[str] = set()
-    for line in (text or "").splitlines():
-        s = line.strip()
-        if s and not s.startswith("#") and s not in seen:
-            seen.add(s)
-            out.append(s)
-    return out
 
 
 class AutoLoopController:
@@ -151,119 +136,27 @@ class AutoLoopController:
         return self._snapshot()
 
     def subscribe(self) -> queue.Queue:
-        q: queue.Queue = queue.Queue(maxsize=100)
-        with self._lock:
-            self._subscribers.append(q)
-        try:
-            q.put_nowait({"kind": "state", "data": self._snapshot()})
-        except queue.Full:
-            pass
-        return q
+        return events.subscribe(self)
 
     def unsubscribe(self, q: queue.Queue):
-        with self._lock:
-            try:
-                self._subscribers.remove(q)
-            except ValueError:
-                pass
+        events.unsubscribe(self, q)
 
     # ──────────────────────── Sticky 代理调度 ────────────────────────
 
     def _pick_proxy(self, *, current: Optional[str] = None, avoid: Optional[str] = None) -> str:
         """对齐 protocol/musepy/runner.py 的独占 sticky 代理选择逻辑。"""
-        with self._lock:
-            if not self._proxy_pool:
-                return (self._options.get("proxy") or "").strip()
-
-            if current and current not in self._pool_bad and current != avoid:
-                self._proxy_claims.setdefault(current, 1)
-                return current
-
-            free_candidates = [
-                p for p in self._proxy_pool
-                if p not in self._pool_bad and p not in self._proxy_claims and p != avoid
-            ]
-            if free_candidates:
-                chosen = random.choice(free_candidates)
-                self._proxy_claims[chosen] = self._proxy_claims.get(chosen, 0) + 1
-                return chosen
-
-            # 没有完全空闲且未 avoid 的，退而求其次找非 bad 的未占用行
-            fallback_free = [
-                p for p in self._proxy_pool
-                if p not in self._pool_bad and p not in self._proxy_claims
-            ]
-            if fallback_free:
-                chosen = random.choice(fallback_free)
-                self._proxy_claims[chosen] = self._proxy_claims.get(chosen, 0) + 1
-                return chosen
-
-            # 池内代理少于并发 worker 数时共享非 bad 代理
-            non_bad = [p for p in self._proxy_pool if p not in self._pool_bad]
-            pool = non_bad or list(self._proxy_pool)
-            chosen = random.choice(pool)
-            logger.info(f"[auto_loop] 代理池已满载，共享代理节点: {proxy_endpoint(chosen)}")
-            self._proxy_claims[chosen] = self._proxy_claims.get(chosen, 0) + 1
-            return chosen
+        return proxy_pool.pick_proxy(self, current=current, avoid=avoid)
 
     def _release_proxy(self, line: Optional[str]) -> None:
-        if not line:
-            return
-        with self._lock:
-            remaining = self._proxy_claims.get(line, 0) - 1
-            if remaining > 0:
-                self._proxy_claims[line] = remaining
-            else:
-                self._proxy_claims.pop(line, None)
+        proxy_pool.release_proxy(self, line)
 
     # ──────────────────────── 状态与通知 ────────────────────────
 
     def _snapshot(self) -> dict:
-        with self._lock:
-            stats = db.stats()
-            inv = db.invite_stats()
-            workers_info = [
-                {
-                    "id": wid,
-                    "email": info.get("email", ""),
-                    "run_id": info.get("run_id", ""),
-                    "proxy": proxy_endpoint(info.get("proxy", "")) or "直连",
-                    "uses": info.get("uses", 0),
-                    "started_at": info.get("started_at", 0),
-                }
-                for wid, info in sorted(self._worker_status.items())
-            ]
-            return {
-                "state": self._state,
-                "started_at": self._started_at,
-                "elapsed": (time.time() - self._started_at) if self._started_at else 0,
-                "registered_ok": self._registered_ok,
-                "registered_waitlist": self._registered_waitlist,
-                "registered_fail": self._registered_fail,
-                "ip_switches": self._ip_switches,
-                "max_per_ip": self._max_per_ip,
-                "target_count": self._target_count,
-                "remaining": (
-                    max(0, self._target_count - self._registered_ok)
-                    if self._target_count else None
-                ),
-                "concurrency": self._concurrency,
-                "proxy_pool_size": len(self._proxy_pool),
-                "stop_on_reject": self._stop_on_reject,
-                "workers": workers_info,
-                "last_message": self._last_message,
-                "pool_stats": stats,
-                "invite_stats": inv,
-            }
+        return events.snapshot(self, db)
 
     def _broadcast(self, kind: str, data):
-        with self._lock:
-            subs = list(self._subscribers)
-        for q in subs:
-            try:
-                q.put_nowait({"kind": kind, "data": data})
-            except queue.Full:
-                pass
+        events.broadcast(self, kind, data)
 
     def _trigger_pause_alert(self, reason: str):
         should_emit = False
