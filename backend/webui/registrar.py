@@ -5,6 +5,7 @@ import json
 import logging
 import queue
 import threading
+import time
 import traceback
 import uuid
 from pathlib import Path
@@ -18,14 +19,34 @@ from backend.mail.providers import (  # noqa: E402
 )
 
 from . import db  # noqa: E402
+from .verification import RunVerification, VerificationCancelled, VerificationConflict
 from backend.paths import log_directory  # noqa: E402
 
 _run_queues: dict[str, queue.Queue] = {}
+_run_verifications: dict[str, RunVerification] = {}
+_finished_queues: dict[str, float] = {}
 _lock = threading.Lock()
 _current_run = threading.local()
 
 LOG_DIR = log_directory()
 LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _queue_message(run_id: str, message) -> None:
+    q = _run_queues.get(run_id)
+    if q is None:
+        return
+    try:
+        q.put_nowait(message)
+    except queue.Full:
+        try:
+            q.get_nowait()
+        except queue.Empty:
+            pass
+        try:
+            q.put_nowait(message)
+        except queue.Full:
+            pass
 
 
 class QueueLogHandler(logging.Handler):
@@ -48,9 +69,7 @@ class QueueLogHandler(logging.Handler):
             msg = self.format(record)
             self._fh.write(msg + "\n")
             self._fh.flush()
-            q = _run_queues.get(self.run_id)
-            if q is not None:
-                q.put(msg)
+            _queue_message(self.run_id, msg)
         except Exception:
             pass
 
@@ -67,8 +86,10 @@ def _emit_status(run_id: str, kind: str, payload: dict | str = ""):
     if q is None:
         return
     body = dict(payload) if isinstance(payload, dict) else {"message": str(payload)}
+    if kind == "verification_required":
+        body = {"verification": body}
     body["kind"] = kind
-    q.put("__EVENT__:" + json.dumps(body, ensure_ascii=False))
+    _queue_message(run_id, "__EVENT__:" + json.dumps(body, ensure_ascii=False))
 
 
 def _do_register(
@@ -88,16 +109,17 @@ def _do_register(
 
     log = logging.getLogger("registrar")
     email = account["email"]
-    mail_source = db.get_setting("mail_source", db.DEFAULT_MAIL_SOURCE)
-    try:
-        is_pooled = get_provider_class(mail_source).pooled
-    except MailProviderError:
-        is_pooled = True
+    mail_source = options.get("mail_source") or db.get_setting("mail_source", db.DEFAULT_MAIL_SOURCE)
+    custom_email = options.get("email_mode") == "custom"
+    manual_otp = custom_email or options.get("otp_mode") == "manual"
+    is_pooled = False
 
     flow: Optional[MuseFlow] = None
     try:
-        mail = create_mail_provider(mail_source, db.get_mail_settings(), account)
-        log.info(f"[register] 邮箱来源: {mail_source} ({mail.display_name})")
+        is_pooled = not custom_email and get_provider_class(mail_source).pooled
+        mail = None if manual_otp else create_mail_provider(mail_source, db.get_mail_settings(), account)
+        log.info(f"[register] 邮箱来源: {'自定义邮箱' if custom_email else mail_source}，"
+                 f"验证码: {'手动输入' if manual_otp else '自动读取'}")
 
         auto_pool_own = bool(options.get("auto_pool_own_code", True))
 
@@ -118,11 +140,21 @@ def _do_register(
                 if added.get("inserted"):
                     log.info(f"[register] ✨ 自有邀请码 {own_code} 已自动回流至邀请码池 (可用 30 次)")
 
+        def _request_verification(kind: str, details: dict) -> dict:
+            try:
+                return _run_verifications[run_id].request(kind, details)
+            except VerificationCancelled as exc:
+                raise MuseFlowError("已取消人工验证", stage=flow.result.stage,
+                                    category="cancelled", registered=flow.result.registered) from exc
+
         flow = MuseFlow(
             proxy=options.get("proxy"),
             impersonate=options.get("impersonate") or "chrome142",
             lang=options.get("lang") or "ja",
             otp_timeout=int(options.get("otp_timeout") or 45),
+            manual_otp=manual_otp,
+            manual_timeout=int(options.get("manual_timeout") or 300),
+            request_verification=_request_verification if options.get("interactive") else None,
             first_name=options.get("first_name") or "",
             last_name=options.get("last_name") or "",
             date_of_birth=options.get("date_of_birth") or "",
@@ -141,7 +173,7 @@ def _do_register(
         _emit_status(run_id, "phase", {"phase": "starting", "email": email})
         log.info(f"[register] 开始 Muse 注册流程: {email}")
 
-        result = flow.run_register(mail)
+        result = flow.run_register(email=email) if manual_otp else flow.run_register(mail)
         d = result.to_db_dict()
         db.save_registered(d)
         if is_pooled:
@@ -193,9 +225,9 @@ def _do_register(
         else:
             log.error(f"[register] ❌ 失败 (stage={stage}, category={category}): {err}")
             if is_pooled:
-                if category == "pre_send_network":
+                if category in {"pre_send_network", "cancelled", "verification_timeout"}:
                     db.release_unused(email)
-                    log.warning(f"[register] {email} 为发码前网络异常，已释放回 available")
+                    log.warning(f"[register] {email} 已释放回 available ({category})")
                 else:
                     db.mark_failed(email, f"[{stage}/{category}] {err}")
 
@@ -230,14 +262,15 @@ def _do_register(
         _emit_status(run_id, "error", {"email": email, "message": err, "category": "unknown"})
 
     finally:
+        with _lock:
+            _run_verifications.pop(run_id, None)
+            _finished_queues[run_id] = time.monotonic()
         try:
             root_logger.removeHandler(handler)
             handler.close()
         except Exception:
             pass
-        q = _run_queues.get(run_id)
-        if q is not None:
-            q.put(None)
+        _queue_message(run_id, None)
         _current_run.run_id = None
 
 
@@ -246,9 +279,19 @@ def start_registration(account: dict, options: dict) -> str:
     log_file = LOG_DIR / f"{run_id}.log"
     db.create_run(run_id, account["email"], str(log_file))
 
-    q: queue.Queue = queue.Queue()
+    q: queue.Queue = queue.Queue(maxsize=2500)
     with _lock:
+        # 允许刷新后继续订阅，同时限制无人订阅的已结束任务占用内存。
+        completed = sorted(_finished_queues, key=_finished_queues.get, reverse=True)
+        for index, old_run_id in enumerate(completed):
+            if index >= 100 or time.monotonic() - _finished_queues[old_run_id] > 900:
+                _finished_queues.pop(old_run_id, None)
+                _run_queues.pop(old_run_id, None)
         _run_queues[run_id] = q
+        if options.get("interactive"):
+            _run_verifications[run_id] = RunVerification(
+                lambda kind, payload: _emit_status(run_id, kind, payload)
+            )
 
     th = threading.Thread(
         target=_do_register,
@@ -267,3 +310,9 @@ def get_run_queue(run_id: str) -> Optional[queue.Queue]:
 def remove_run_queue(run_id: str) -> None:
     with _lock:
         _run_queues.pop(run_id, None)
+        _finished_queues.pop(run_id, None)
+
+
+def get_verification(run_id: str) -> Optional[RunVerification]:
+    with _lock:
+        return _run_verifications.get(run_id)

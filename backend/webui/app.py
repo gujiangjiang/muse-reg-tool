@@ -5,6 +5,7 @@ import asyncio
 import base64
 import json
 import logging
+import queue
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Literal, Optional
@@ -23,6 +24,7 @@ from backend.mail.providers import (  # noqa: E402
     get_provider_class,
     list_pooled_providers,
     list_providers,
+    validate_email,
 )
 
 from . import db, export_formats, registrar  # noqa: E402
@@ -63,6 +65,9 @@ class SyncLocalIcloudReq(BaseModel):
 
 class RegisterReq(BaseModel):
     email: Optional[str] = Field(None, description="留空 = 自动 claim 下一个 available")
+    email_mode: Literal["pool", "custom"] = "pool"
+    otp_mode: Literal["auto", "manual"] = "auto"
+    manual_timeout: int = Field(300, ge=60, le=900)
     proxy: str = ""
     otp_timeout: int = Field(45, ge=15, le=300)
     lang: str = "ja"
@@ -79,9 +84,23 @@ class RegisterReq(BaseModel):
 
     @model_validator(mode="after")
     def validate_single_invite(self):
+        self.email = (self.email or "").strip().lower() or None
+        if self.email:
+            validate_email(self.email)
+        if self.email_mode == "custom":
+            if not self.email:
+                raise ValueError("自定义邮箱模式下请填写邮箱地址")
+            self.otp_mode = "manual"
         if self.redeem_mode == "single" and not self.invite_code.strip():
             raise ValueError("指定兑换模式下请填写邀请码")
         return self
+
+
+class VerificationReq(BaseModel):
+    request_id: str = Field(..., min_length=1, max_length=64)
+    action: Literal["code", "select_method", "resend"] = "code"
+    code: str = Field("", max_length=64)
+    method_id: str = Field("", max_length=1024)
 
 
 class AutoLoopStartReq(BaseModel):
@@ -371,12 +390,18 @@ def api_proxy_test(req: ProxyTestReq):
 @app.post("/api/register")
 def api_register(req: RegisterReq):
     mail_source = db.get_setting("mail_source", db.DEFAULT_MAIL_SOURCE)
-    try:
-        provider_cls = get_provider_class(mail_source)
-    except MailProviderError as e:
-        raise HTTPException(400, str(e))
+    provider_cls = None
+    if req.email_mode != "custom":
+        try:
+            provider_cls = get_provider_class(mail_source)
+        except MailProviderError as e:
+            raise HTTPException(400, str(e))
 
-    if not provider_cls.pooled:
+    if req.email_mode == "custom":
+        account = {"email": req.email, "kind": "manual"}
+    elif not provider_cls.pooled:
+        if req.otp_mode == "manual":
+            raise HTTPException(400, "临时邮箱自动创建模式请使用自动收码，或切换为自定义邮箱")
         account = {
             "email": f"{mail_source}_placeholder_{int(time.time())}@placeholder.local",
             "password": "",
@@ -404,9 +429,63 @@ def api_register(req: RegisterReq):
             )
 
     options = req.model_dump()
+    options["mail_source"] = mail_source
+    options["interactive"] = True
     run_id = registrar.start_registration(account, options)
     logger.info(f"[run] {run_id} -> {account['email']} (mail_source={mail_source})")
     return {"ok": True, "run_id": run_id, "email": account["email"]}
+
+
+@app.get("/api/runs/{run_id}/state")
+def api_run_state(run_id: str):
+    run = db.get_run(run_id)
+    if run is None:
+        raise HTTPException(404, "任务不存在")
+    verification = registrar.get_verification(run_id)
+    if run["status"] == "running" and registrar.get_run_queue(run_id) is None:
+        return {"ok": True, "run_id": run_id, "email": run["email"], "status": "interrupted",
+                "verification": None, "result": {"email": run["email"],
+                "error": "任务已中断或服务已重启，请重新开始单次注册", "category": "interrupted"}}
+    result = None
+    registered = db.get_registered(run["email"]) if run["status"] != "running" else None
+    if run["status"] == "done" and registered:
+        result = {key: registered.get(key) for key in (
+            "email", "status", "stage", "account_id", "own_code", "used_invite_code", "ip", "last_error",
+        )}
+        result["session_token_len"] = len(registered.get("session_token") or "")
+        result["access_token_len"] = len(registered.get("access_token") or "")
+    elif run["status"] != "running":
+        result = {"email": run["email"], "error": run["error"] or "任务已结束",
+                  "category": run["error_category"], "stage": run["stage"],
+                  "registered": bool(registered)}
+    return {"ok": True, "run_id": run_id, "email": run["email"], "status": run["status"],
+            "verification": verification.snapshot() if verification else None, "result": result}
+
+
+@app.post("/api/runs/{run_id}/verification")
+def api_submit_verification(run_id: str, req: VerificationReq):
+    verification = registrar.get_verification(run_id)
+    if verification is None:
+        raise HTTPException(409, "任务已结束或当前不接受人工验证")
+    try:
+        verification.submit(**req.model_dump())
+    except registrar.VerificationConflict as exc:
+        raise HTTPException(409, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return {"ok": True}
+
+
+@app.post("/api/runs/{run_id}/cancel-verification")
+def api_cancel_verification(run_id: str):
+    verification = registrar.get_verification(run_id)
+    if verification is None:
+        raise HTTPException(409, "任务已结束或当前不接受人工验证")
+    try:
+        verification.cancel()
+    except registrar.VerificationConflict as exc:
+        raise HTTPException(409, str(exc))
+    return {"ok": True}
 
 
 @app.get("/api/runs/{run_id}/stream")
@@ -416,13 +495,22 @@ async def api_stream(run_id: str, request: Request):
         raise HTTPException(404, "run_id not found or finished")
 
     async def event_gen():
-        loop = asyncio.get_event_loop()
+        ended = False
+        heartbeat_at = time.monotonic()
         try:
             while True:
                 if await request.is_disconnected():
                     break
-                msg = await loop.run_in_executor(None, _safe_get, q)
+                try:
+                    msg = q.get_nowait()
+                except queue.Empty:
+                    if time.monotonic() - heartbeat_at >= 15:
+                        yield ": heartbeat\n\n"
+                        heartbeat_at = time.monotonic()
+                    await asyncio.sleep(0.2)
+                    continue
                 if msg is None:
+                    ended = True
                     yield "event: end\ndata: {}\n\n"
                     break
                 if not msg:
@@ -433,7 +521,8 @@ async def api_stream(run_id: str, request: Request):
                 else:
                     yield f"event: log\ndata: {json.dumps({'line': msg}, ensure_ascii=False)}\n\n"
         finally:
-            registrar.remove_run_queue(run_id)
+            if ended:
+                registrar.remove_run_queue(run_id)
 
     return StreamingResponse(
         event_gen(),
@@ -444,13 +533,6 @@ async def api_stream(run_id: str, request: Request):
             "Connection": "keep-alive",
         },
     )
-
-
-def _safe_get(q):
-    try:
-        return q.get(timeout=45)
-    except Exception:
-        return ""
 
 
 @app.get("/api/runs")
