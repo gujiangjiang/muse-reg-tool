@@ -3,7 +3,9 @@ import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from backend.protocol.musepy.client import MuseClient
+import pytest
+
+from backend.protocol.musepy.client import MuseClient, MuseError
 
 
 def offline_client():
@@ -54,3 +56,48 @@ def test_hatch_wake_uses_same_session_and_preserves_uuid_injection(monkeypatch):
     client.s.post.reset_mock()
     assert client.wake_vm() is None
     client.s.post.assert_not_called()
+
+
+@pytest.mark.parametrize('status', [301, 302, 303, 307, 308])
+def test_session_redirect_preserves_method_rules_and_dynamic_disclosure(monkeypatch, status):
+    client = offline_client()
+    redirect = SimpleNamespace(status_code=status, headers={'location': 'https://muse.ai/welcome?tracking=1'})
+    document = SimpleNamespace(status_code=200, text='offline disclosure')
+    parser = Mock(return_value={'state': 'disclosure', 'disclosure_text': '動的本文', 'disclosure_version': 'dynamic'})
+    monkeypatch.setattr('backend.protocol.musepy.client.parse_onboarding', parser)
+    if status in (307, 308):
+        client.s.post.side_effect = [redirect, document]
+    else:
+        client.s.post.return_value = redirect
+        client.s.get.return_value = document
+    result = client.activate_session('token+value')
+    assert result is client.onboarding and result['source_url'] == 'https://muse.ai/welcome'
+    parser.assert_called_once_with('offline disclosure')
+    first = client.s.post.call_args_list[0]
+    assert first.kwargs['data'] == 'frl_access_token=token%2Bvalue'
+    assert first.kwargs['allow_redirects'] is False
+    if status in (307, 308):
+        assert client.s.post.call_count == 2
+        assert client.s.post.call_args.kwargs['data'] == first.kwargs['data']
+        client.s.get.assert_not_called()
+    else:
+        assert client.s.post.call_count == 1
+        assert 'data' not in client.s.get.call_args.kwargs
+    client.s.post.side_effect = None
+    client.s.post.return_value = SimpleNamespace(status_code=200)
+    client.accept_tos(result)
+    request = client.s.post.call_args
+    assert request.kwargs['headers']['referer'] == result['source_url']
+    assert json.loads(request.kwargs['data'])['disclosure_text'] == '動的本文'
+
+
+@pytest.mark.parametrize('location', [None, '', 'http://muse.ai/', 'https://untrusted.example.test/',
+                                      'https://user:pass@muse.ai/', 'https://muse.ai:444/',
+                                      'https://muse.ai/with space', 'https://muse.ai/with\\slash'])
+def test_session_redirect_rejects_untrusted_target_before_another_request(location):
+    client = offline_client()
+    client.s.post.return_value = SimpleNamespace(status_code=302, headers={'location': location})
+    with pytest.raises(MuseError, match='重定向'):
+        client.activate_session('offline-token')
+    client.s.post.assert_called_once()
+    client.s.get.assert_not_called()
