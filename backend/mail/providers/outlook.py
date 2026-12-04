@@ -51,13 +51,10 @@ from backend.mail.outlook.constants import (
 # 旧常量保留（外部可能 import）
 
 
-class FatalOutlookMailError(RuntimeError):
-    """Non-retryable Outlook mail error."""
-
-
-def _is_fatal_imap_error(exc: Exception) -> bool:
-    msg = str(exc or "").lower()
-    return any(p in msg for p in _FATAL_IMAP_ERROR_PATTERNS)
+from backend.mail.outlook.errors import (
+    FatalOutlookMailError,
+    _is_fatal_imap_error,
+)
 
 
 # ──────────────────────── Microsoft OAuth ────────────────────────
