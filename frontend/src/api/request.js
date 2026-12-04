@@ -1,5 +1,4 @@
 import axios from 'axios'
-import { ElMessage } from 'element-plus'
 import { requestErrorMessage } from './errors'
 
 // ────────────────────────────────────────────────────────────
@@ -61,29 +60,7 @@ export function createSSE(path, handlers = {}, onError) {
 }
 
 /** 复制文本到剪贴板（带降级） */
-export async function copyText(text) {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-    } else {
-      const ta = document.createElement('textarea')
-      ta.value = text
-      ta.style.cssText = 'position:fixed;left:-9999px'
-      document.body.appendChild(ta)
-      ta.select()
-      document.execCommand('copy')
-      document.body.removeChild(ta)
-    }
-    ElMessage.success('已复制到剪贴板')
-    return true
-  } catch (e) {
-    ElMessage.error('复制失败: ' + e.message)
-    return false
-  }
-}
+export { copyText } from '../utils/clipboard'
 
 /** 时间戳(秒) -> 本地时间字符串 */
-export function fmtTime(ts) {
-  if (!ts) return '-'
-  return new Date(ts * 1000).toLocaleString('zh-CN', { hour12: false })
-}
+export { fmtTime } from '../utils/time'
