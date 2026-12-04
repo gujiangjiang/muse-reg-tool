@@ -81,7 +81,7 @@ def send(session, impersonate, lang, session_id, events):
         return None
     body = {"sessionId": session_id, "user": {"kind": "loggedOut"},
             "machineId": "not_set", "events": events}
-    from .client import CHROME142_UA
+    from .headers import CHROME142_UA
     h = {
         **CHROME142_UA,
         "accept": "*/*",

@@ -24,7 +24,7 @@ class Caa:
     def _send(self, session, events):
         if not events or session is None:
             return None
-        from .client import CHROME142_UA
+        from .headers import CHROME142_UA
         h = {
             **CHROME142_UA,
             "accept": "*/*",
