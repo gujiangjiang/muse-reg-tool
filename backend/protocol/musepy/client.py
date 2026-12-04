@@ -66,17 +66,10 @@ class _TlsRetrySession(TlsRetrySession):
                          message="TLS 握手瞬断，%.1fs 后原会话重试 (%d/%d): %s")
 
 
-class MuseError(RuntimeError):
-    """协议流程中的可预期失败"""
-
-
-class MuseAuthError(MuseError):
-    """保留结构化错误类型，供人工输入流程判断是否可以重试。"""
-
-    def __init__(self, operation, status, error_type="authenticationFailed"):
-        self.error_type = error_type
-        self.status = status
-        super().__init__(f"{operation} {status}: {error_type}")
+from backend.protocol.musepy.errors import (
+    MuseError,
+    MuseAuthError,
+)
 
 
 def parse_two_factor_methods(data):
