@@ -3,7 +3,8 @@ import { computed, onActivated, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { ElMessage } from 'element-plus'
-import { startRegister, getRegistered } from '@/api/register'
+import { startRegister } from '@/api/register'
+import { useCredentials } from '@/composables/useCredentials'
 import { copyText } from '@/api/request'
 import { useFormStore, proxyText } from '@/stores/form'
 import { useProxyStore } from '@/stores/proxy'
@@ -11,6 +12,7 @@ import { useStatsStore } from '@/stores/stats'
 import { useRuntimeStore } from '@/stores/runtime'
 import LogPanel from '@/components/LogPanel.vue'
 import VerificationPanel from '@/components/VerificationPanel.vue'
+import ProxySelect from '@/components/ProxySelect.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -92,26 +94,7 @@ async function run() {
   }
 }
 
-async function copyField(email, field) {
-  try {
-    const { data } = await getRegistered(email)
-    const val = data[field] || ''
-    if (!val) { ElMessage.warning(`${field} 为空`); return }
-    await copyText(val)
-  } catch (e) {
-    ElMessage.error('读取凭证失败: ' + e.message)
-  }
-}
-
-async function copyEmailSess(email) {
-  try {
-    const { data } = await getRegistered(email)
-    if (!data.session_token) { ElMessage.warning('hatch_sess 为空'); return }
-    await copyText(`${data.email}----${data.session_token}`)
-  } catch (e) {
-    ElMessage.error('读取凭证失败: ' + e.message)
-  }
-}
+const { copyField, copyEmailSession: copyEmailSess } = useCredentials({ errorPrefix: '读取凭证失败: ' })
 </script>
 
 <template>
@@ -143,13 +126,10 @@ async function copyEmailSess(email) {
             </el-form-item>
 
             <el-form-item label="代理节点（强烈建议使用日本 JP 节点；可从代理池选或手填）">
-              <el-select
-                v-model="form.proxy" filterable clearable allow-create default-first-option
-                :reserve-keyword="false" placeholder="http://user:pass@jp-host:port 或 host:port:user:pass"
+              <ProxySelect
+                v-model="form.proxy" :options="proxyList" placeholder="http://user:pass@jp-host:port 或 host:port:user:pass"
                 style="width: 100%"
-              >
-                <el-option v-for="p in proxyList" :key="p" :label="p" :value="p" />
-              </el-select>
+              />
               <div class="hint" style="margin-top: 4px">
                 支持 <code>http://</code>、<code>socks5://</code>（自动转远端 DNS <code>socks5h://</code>）及 <code>host:port:user:pass</code> 四段格式。
               </div>

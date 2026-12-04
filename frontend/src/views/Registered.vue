@@ -1,21 +1,21 @@
 <script setup>
-import { usePaginatedList } from '@/composables/usePaginatedList'
-import { computed, onActivated, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
-import { ElMessage } from 'element-plus'
 import { useConfirm } from '@/composables/useConfirm'
-import {
-  listRegistered, getRegistered, deleteRegistered,
-  bulkDeleteRegistered, bulkDeleteAccounts, checkLive,
-  redeemRegistered, listExportFormats, exportRegistered,
-} from '@/api/register'
 import { copyText, fmtTime } from '@/api/request'
-import { b64ToBytes, saveBlob } from '@/utils/download'
-import { useFormStore, proxyText } from '@/stores/form'
+import { useFormStore } from '@/stores/form'
 import { useProxyStore } from '@/stores/proxy'
 import { useStatsStore } from '@/stores/stats'
 import { useRuntimeStore } from '@/stores/runtime'
 import StatusDot from '@/components/StatusDot.vue'
+import CredentialDialog from '@/components/registered/CredentialDialog.vue'
+import ExportDialog from '@/components/registered/ExportDialog.vue'
+import RedeemDialog from '@/components/registered/RedeemDialog.vue'
+import { useCredentials } from '@/composables/useCredentials'
+import { useLiveCheck } from '@/features/registered/useLiveCheck'
+import { useRedemption } from '@/features/registered/useRedemption'
+import { useExport } from '@/features/registered/useExport'
+import { REGISTERED_PAGE_SIZE as PAGE_SIZE, useRegisteredList } from '@/features/registered/useRegisteredList'
+import ProxySelect from '@/components/ProxySelect.vue'
 
 const { form } = storeToRefs(useFormStore())
 const { list: proxyList } = storeToRefs(useProxyStore())
@@ -24,16 +24,9 @@ const { invites } = storeToRefs(statsStore)
 const runtime = useRuntimeStore()
 const { dataVersion } = storeToRefs(runtime)
 
-const PAGE_SIZE = 20
-const rows = ref([])
-const total = ref(0)
-const summary = ref({ total: 0, redeemed: 0, activated: 0, waitlist: 0, own_codes: 0 })
-const page = ref(1)
-const filter = ref('all')
-const selected = ref([])
-const loading = ref(false)
-const checking = ref(false)
-const checkResult = ref('')
+const confirm = useConfirm({ customClass: 'confirm-multiline' })
+const { rows, total, summary, page, filter, selected, loading, load, deleteOne, deleteSelected, deleteAll } =
+  useRegisteredList({ dataVersion, confirm, statsStore })
 
 const REG_STATUS = {
   redeemed: { type: 'success', text: '已兑换' },
@@ -52,242 +45,26 @@ const LIVE_TYPE = {
 
 function liveOf(row) { return row.live_check || null }
 
-const load = usePaginatedList({
-  page, loading,
-  request: listRegistered,
-  params: () => ({ limit: PAGE_SIZE, offset: (page.value - 1) * PAGE_SIZE, filter: filter.value }),
-  apply: r => { rows.value = r.items || []; total.value = r.total || 0; if (r.summary) summary.value = r.summary },
-  onError: e => ElMessage.error(e.message),
-})
+const { checking, result: checkResult, check: doCheck } = useLiveCheck({ rows, selected, form, statsStore })
+const {
+  visible: redeemVisible, saving: redeemSaving, emails: redeemEmails,
+  mode: redeemMode, code: redeemCode, autoPool: redeemAutoPool, open: openRedeem, submit: submitRedeem,
+} = useRedemption({ form, invites, statsStore, load })
+const {
+  formats: exportFormats, exporting, visible: exportVisible, text: exportText,
+  count: exportCount, filename: exportFilename, label: exportLabel,
+  emails: exportedEmails, deleting: deletingExported, buttonText: exportBtnText,
+  loadFormats: loadExportFormats, run: doExport, download: downloadExport,
+  downloadAndDelete,
+} = useExport({ selected, confirm, statsStore, runtime, load })
+const {
+  visible: credVisible, email: credEmail, data: credData,
+  view: viewCred, copyField: copyCell,
+} = useCredentials()
 
-function collectEmails(mode) {
-  if (mode === 'selected') return selected.value.map((r) => r.email)
-  if (mode === 'unchecked') return rows.value.filter((r) => !liveOf(r)).map((r) => r.email)
-  return rows.value.map((r) => r.email)
-}
+function openRedeemOne(row) { openRedeem([row.email]) }
+function openRedeemSelected() { openRedeem(selected.value.map(row => row.email)) }
 
-async function doCheck(mode) {
-  const emails = collectEmails(mode)
-  if (!emails.length) { ElMessage.info('当前没有需要测活的账号'); return }
-  checking.value = true
-  checkResult.value = `测活中... (${emails.length} 个)`
-  try {
-    const { results, pooled_new } = await checkLive({
-      emails,
-      proxy: proxyText(form.value),
-      fetch_own_code: true,
-      auto_pool_own_code: !!form.value.autoPoolOwnCode,
-    })
-    let live = 0, forbidden = 0, invalid = 0, err = 0
-    for (const [email, info] of Object.entries(results)) {
-      const row = rows.value.find((r) => r.email === email)
-      if (row) {
-        row.live_check = info
-        if (info.own_code && !row.own_code) row.own_code = info.own_code
-      }
-      if (info.status === 'live') live++
-      else if (info.status === 'forbidden') forbidden++
-      else if (info.status === 'token_invalid') invalid++
-      else err++
-    }
-    const parts = [`完成: ${live} 活号(200), ${forbidden} 无权限(403), ${invalid} 失效(401)`]
-    if (err) parts.push(`${err} 网络异常`)
-    if (pooled_new) parts.push(`新回流邀请码 ${pooled_new} 枚`)
-    checkResult.value = parts.join(' · ')
-    statsStore.refresh()
-  } catch (e) {
-    checkResult.value = ''
-    ElMessage.error('测活失败: ' + e.message)
-  } finally { checking.value = false }
-}
-
-// ──────────── 补兑邀请码弹窗 ────────────
-const redeemVisible = ref(false)
-const redeemSaving = ref(false)
-const redeemEmails = ref([])
-const redeemMode = ref('pool')
-const redeemCode = ref('')
-const redeemAutoPool = ref(true)
-
-function openRedeemOne(row) {
-  redeemEmails.value = [row.email]
-  redeemMode.value = invites.value.remaining_uses > 0 ? 'pool' : 'single'
-  redeemVisible.value = true
-}
-
-function openRedeemSelected() {
-  const emails = selected.value.map((r) => r.email)
-  if (!emails.length) return
-  redeemEmails.value = emails
-  redeemMode.value = invites.value.remaining_uses > 0 ? 'pool' : 'single'
-  redeemVisible.value = true
-}
-
-async function submitRedeem() {
-  if (redeemMode.value === 'single' && !redeemCode.value.trim()) {
-    ElMessage.warning('请输入要兑换的邀请码')
-    return
-  }
-  redeemSaving.value = true
-  try {
-    const r = await redeemRegistered({
-      emails: redeemEmails.value,
-      redeem_mode: redeemMode.value,
-      invite_code: redeemCode.value.trim(),
-      proxy: proxyText(form.value),
-      auto_pool_own_code: redeemAutoPool.value,
-    })
-    ElMessage.success(
-      `兑换成功 ${r.redeemed} 个，失败 ${r.failed} 个` +
-      (r.harvested_codes?.length ? `，产出新邀请码 ${r.harvested_codes.length} 枚` : ''),
-    )
-    redeemVisible.value = false
-    statsStore.refresh()
-    await load(false)
-  } catch (e) {
-    ElMessage.error('补兑失败: ' + e.message)
-  } finally {
-    redeemSaving.value = false
-  }
-}
-
-const confirm = useConfirm({ customClass: 'confirm-multiline' })
-
-async function deleteOne(email) {
-  if (!(await confirm(`删除 ${email} 的注册结果？`))) return
-  try { await deleteRegistered(email); ElMessage.success('已删除'); statsStore.refresh(); load() }
-  catch (e) { ElMessage.error(e.message) }
-}
-
-async function deleteSelected() {
-  const emails = selected.value.map((r) => r.email)
-  if (!emails.length) return
-  if (!(await confirm(`确定删除选中的 ${emails.length} 条记录？(不可恢复)`))) return
-  try { const r = await bulkDeleteRegistered({ emails }); ElMessage.success(`已删除 ${r.deleted} 条`); statsStore.refresh(); load() }
-  catch (e) { ElMessage.error(e.message) }
-}
-
-async function deleteAll() {
-  if (!(await confirm('确定清空注册结果表里的全部凭证？此操作不可恢复！'))) return
-  try { const r = await bulkDeleteRegistered({ all: true }); ElMessage.success(`已清空 ${r.deleted} 条`); statsStore.refresh(); load(true) }
-  catch (e) { ElMessage.error(e.message) }
-}
-
-// ──────────── 批量导出 ────────────
-const exportFormats = ref([])
-const exporting = ref(false)
-const exportVisible = ref(false)
-const exportText = ref('')
-const exportCount = ref(0)
-const exportFilename = ref('')
-const exportLabel = ref('')
-const exportedEmails = ref([])
-const deletingExported = ref(false)
-
-const exportBtnText = computed(() =>
-  selected.value.length ? `导出选中 (${selected.value.length})` : '导出全部',
-)
-
-async function loadExportFormats() {
-  if (exportFormats.value.length) return
-  try {
-    const { formats } = await listExportFormats()
-    exportFormats.value = formats || []
-  } catch (e) { ElMessage.error('加载导出格式失败: ' + e.message) }
-}
-
-async function doExport(fmt) {
-  const emails = selected.value.map((r) => r.email)
-  const payload = emails.length ? { format: fmt.id, emails } : { format: fmt.id, all: true }
-  exporting.value = true
-  try {
-    const r = await exportRegistered(payload)
-    exportedEmails.value = (r.emails || []).filter(Boolean)
-    if (r.mode === 'download') {
-      saveBlob(b64ToBytes(r.b64), r.filename, r.mime)
-      ElMessage.success(`已下载 ${r.filename}（${r.count} 个账号）`)
-      return
-    }
-    exportText.value = r.text || ''
-    exportCount.value = r.count || 0
-    exportFilename.value = r.filename || 'export.txt'
-    exportLabel.value = r.label || fmt.label
-    exportVisible.value = true
-  } catch (e) { ElMessage.error('导出失败: ' + e.message) }
-  finally { exporting.value = false }
-}
-
-
-function downloadExport() {
-  saveBlob(exportText.value, exportFilename.value, 'text/plain;charset=utf-8')
-}
-
-async function downloadAndDelete() {
-  downloadExport()
-  const emails = exportedEmails.value
-  if (!emails.length) return
-  const ok = await confirm(
-    `已下载 ${exportFilename.value}。\n\n确定同时从「注册结果」与「邮箱列表」删除这 ${emails.length} 个账号吗？（不可恢复）`,
-  )
-  if (!ok) return
-  deletingExported.value = true
-  try {
-    const r1 = await bulkDeleteRegistered({ emails })
-    let poolDeleted = 0
-    try {
-      const r2 = await bulkDeleteAccounts({ emails })
-      poolDeleted = r2.deleted || 0
-    } catch (_) {}
-    ElMessage.success(`已删除：注册结果 ${r1.deleted} 条 / 邮箱列表 ${poolDeleted} 条`)
-    exportVisible.value = false
-    exportedEmails.value = []
-    selected.value = []
-    statsStore.refresh()
-    load(true)
-    runtime.bumpData()
-  } catch (e) { ElMessage.error('删除失败: ' + e.message) }
-  finally { deletingExported.value = false }
-}
-
-// ──────────── 查看完整凭证弹窗 ────────────
-const credVisible = ref(false)
-const credEmail = ref('')
-const credData = ref(null)
-const CRED_KEYS = [
-  'own_code', 'used_invite_code', 'account_id', 'status', 'stage',
-  'session_token', 'cookie_header', 'access_token', 'device_id',
-  'ip', 'relay_url',
-]
-const credRows = computed(() => {
-  if (!credData.value) return []
-  return CRED_KEYS.filter((k) => credData.value[k]).map((k) => ({ key: k, val: String(credData.value[k]) }))
-})
-
-async function viewCred(email) {
-  try {
-    const { data } = await getRegistered(email)
-    credData.value = data
-    credEmail.value = email
-    credVisible.value = true
-  } catch (e) { ElMessage.error('加载凭证失败: ' + e.message) }
-}
-
-async function copyCell(email, field) {
-  try {
-    const { data } = await getRegistered(email)
-    const val = data[field] || ''
-    if (!val) { ElMessage.warning(`${field} 为空`); return }
-    await copyText(val)
-  } catch (e) { ElMessage.error('加载凭证失败: ' + e.message) }
-}
-
-function copyAllJson() {
-  if (credData.value) copyText(JSON.stringify(credData.value, null, 2))
-}
-
-watch(page, () => load())
-watch(dataVersion, () => load())
-onActivated(() => load())
 </script>
 
 <template>
@@ -318,13 +95,10 @@ onActivated(() => load())
           <el-option label="无权限/失效" value="token_invalid" />
         </el-select>
 
-        <el-select
-          v-model="form.proxy" filterable clearable allow-create default-first-option
-          :reserve-keyword="false" placeholder="测活/补兑代理（推荐JP）"
+        <ProxySelect
+          v-model="form.proxy" :options="proxyList" placeholder="测活/补兑代理（推荐JP）"
           style="width: 230px"
-        >
-          <el-option v-for="p in proxyList" :key="p" :label="p" :value="p" />
-        </el-select>
+        />
 
         <el-button :loading="checking" @click="doCheck('unchecked')">测活未测</el-button>
         <el-button :loading="checking" @click="doCheck('all')">测活本页</el-button>
@@ -442,76 +216,17 @@ onActivated(() => load())
         />
       </div>
 
-      <!-- 导出预览弹窗 -->
-      <el-dialog v-model="exportVisible" width="720px" top="8vh">
-        <template #header>
-          <div style="display: flex; align-items: center; gap: 12px">
-            <span style="font-weight: 600">导出 · {{ exportLabel }}</span>
-            <el-tag size="small" type="info">共 {{ exportCount }} 个账号</el-tag>
-          </div>
-        </template>
-        <el-input :model-value="exportText" type="textarea" :rows="14" readonly class="mono" />
-        <template #footer>
-          <el-button @click="copyText(exportText)">
-            <el-icon><CopyDocument /></el-icon>复制全部
-          </el-button>
-          <el-button type="primary" @click="downloadExport">
-            <el-icon><Download /></el-icon>下载 {{ exportFilename }}
-          </el-button>
-          <el-button
-            type="danger" plain
-            :loading="deletingExported"
-            :disabled="!exportedEmails.length"
-            @click="downloadAndDelete"
-          >
-            <el-icon><Delete /></el-icon>下载并删除这 {{ exportedEmails.length }} 个号
-          </el-button>
-        </template>
-      </el-dialog>
-
-      <!-- 凭证详情弹窗 -->
-      <el-dialog v-model="credVisible" :title="credEmail" width="760px" top="6vh">
-        <template #header>
-          <div style="display: flex; align-items: center; gap: 12px">
-            <span class="mono" style="font-weight: 600">{{ credEmail }}</span>
-            <el-button size="small" @click="copyAllJson">复制完整 JSON</el-button>
-          </div>
-        </template>
-        <div v-for="r in credRows" :key="r.key" style="margin-bottom: 12px">
-          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px">
-            <span class="mono" style="font-weight: 600; color: var(--brand)">{{ r.key }}</span>
-            <el-tag size="small" type="info">len={{ r.val.length }}</el-tag>
-            <el-button size="small" @click="copyText(r.val)">复制</el-button>
-          </div>
-          <el-input :model-value="r.val" :type="r.val.length > 80 ? 'textarea' : 'text'" :rows="2" readonly class="mono" />
-        </div>
-        <el-empty v-if="!credRows.length" description="无凭证字段" />
-      </el-dialog>
-
-      <!-- 补兑邀请码弹窗 -->
-      <el-dialog v-model="redeemVisible" title="补兑 Muse 邀请码" width="520px" top="12vh">
-        <p class="hint" style="margin-bottom: 14px">
-          将对选中的 <b>{{ redeemEmails.length }}</b> 个账号自动执行：<code>wake_vm</code>（必调，防止误判 invalid）→ <code>stateful-sharing</code> → <code>redeem</code> → 提取本账号专属邀请码。
-        </p>
-        <el-form label-position="top">
-          <el-form-item label="兑换来源">
-            <el-radio-group v-model="redeemMode">
-              <el-radio value="pool">从邀请码池取码（余 {{ invites.remaining_uses }} 次）</el-radio>
-              <el-radio value="single">手动指定邀请码</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item v-if="redeemMode === 'single'" label="邀请码">
-            <el-input v-model="redeemCode" class="mono" placeholder="输入有效 Muse 邀请码" />
-          </el-form-item>
-          <el-form-item>
-            <el-checkbox v-model="redeemAutoPool">兑换后产出的自有邀请码自动加入邀请码池</el-checkbox>
-          </el-form-item>
-        </el-form>
-        <template #footer>
-          <el-button @click="redeemVisible = false">取消</el-button>
-          <el-button type="primary" :loading="redeemSaving" @click="submitRedeem">立即兑换</el-button>
-        </template>
-      </el-dialog>
+      <ExportDialog
+        v-model:visible="exportVisible" :text="exportText" :count="exportCount"
+        :filename="exportFilename" :label="exportLabel" :emails="exportedEmails"
+        :deleting="deletingExported" @download="downloadExport" @download-and-delete="downloadAndDelete"
+      />
+      <CredentialDialog v-model:visible="credVisible" :email="credEmail" :data="credData" />
+      <RedeemDialog
+        v-model:visible="redeemVisible" v-model:mode="redeemMode" v-model:code="redeemCode"
+        v-model:auto-pool="redeemAutoPool" :emails="redeemEmails"
+        :remaining-uses="invites.remaining_uses" :saving="redeemSaving" @submit="submitRedeem"
+      />
     </el-card>
   </div>
 </template>
