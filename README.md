@@ -1,6 +1,6 @@
 # Muse Reg Tool
 
-[![版本](https://img.shields.io/badge/version-2.4.1-blue)](docs/changelog.md)
+[![版本](https://img.shields.io/badge/version-2.5.0-blue)](docs/changelog.md)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue)](requirements/runtime.txt)
 [![许可证](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 
@@ -10,7 +10,7 @@
 
 - **协议与业务流**：HTTP 协议客户端、引导解析、验证码筛选及批量执行，连接邮箱与注册流程。
 - **邮箱来源**：支持 iCloud 邮件中继、标准 OTP JSON 源、Cloudflare Temp Mail，以及 Outlook IMAP / Graph。
-- **任务与状态**：单次任务、批量启停、代理配置、实时日志、地区候补及服务端拒绝保护。注册后优先保存核心凭据，保留受限或待处理账号。
+- **任务与状态**：单次任务支持自定义邮箱、手动验证码与二次认证码；提供批量启停、代理配置、实时日志、地区候补及服务端拒绝保护。注册后优先保存核心凭据，保留受限或待处理账号。
 - **账号与邀请码**：按状态查询、检测、补兑及文本 / JSON 导出；邀请码余量以本地设置和服务端返回为准。
 
 上游快照按日语和日本地区场景实现。服务端协议及地区策略可能变化，实际可用性以站点规则和返回结果为准。
