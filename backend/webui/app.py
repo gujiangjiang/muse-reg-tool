@@ -176,60 +176,16 @@ app.include_router(_settings_router)
 # ════════════════════════ 自动批量调度 ════════════════════════
 
 
-@app.post("/api/auto/start")
-def api_auto_start(req: AutoLoopStartReq):
-    res = AUTO_LOOP.start(req.model_dump())
-    if not res.get("ok"):
-        raise HTTPException(400, res.get("error", "启动失败"))
-    return res
-
-
-@app.post("/api/auto/pause")
-def api_auto_pause():
-    res = AUTO_LOOP.pause()
-    if not res.get("ok"):
-        raise HTTPException(400, res.get("error", "暂停失败"))
-    return res
-
-
-@app.post("/api/auto/resume")
-def api_auto_resume():
-    res = AUTO_LOOP.resume()
-    if not res.get("ok"):
-        raise HTTPException(400, res.get("error", "恢复失败"))
-    return res
-
-
-@app.post("/api/auto/stop")
-def api_auto_stop():
-    res = AUTO_LOOP.stop()
-    if not res.get("ok"):
-        raise HTTPException(400, res.get("error", "停止失败"))
-    return res
-
-
-@app.get("/api/auto/status")
-def api_auto_status():
-    return {"ok": True, **AUTO_LOOP.status()}
-
-
-@app.get("/api/auto/stream")
-async def api_auto_stream(request: Request):
-    q = AUTO_LOOP.subscribe()
-
-    async def gen():
-        try:
-            async for msg in queue_messages(q, request, heartbeat=30):
-                if msg is HEARTBEAT:
-                    yield ": heartbeat\n\n"
-                elif msg is not None:
-                    kind = msg.get("kind", "state")
-                    data = msg.get("data", {})
-                    yield f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
-        finally:
-            AUTO_LOOP.unsubscribe(q)
-
-    return StreamingResponse(gen(), media_type="text/event-stream", headers=SSE_HEADERS)
+from backend.webui.routes.auto import (
+    api_auto_start,
+    api_auto_pause,
+    api_auto_resume,
+    api_auto_stop,
+    api_auto_status,
+    api_auto_stream,
+    router as _auto_router,
+)
+app.include_router(_auto_router)
 
 
 # ════════════════════════ 静态资源 ════════════════════════
