@@ -6,5 +6,7 @@ requests[socks]>=2.31.0,<3
 
 # FastAPI 管理控制台
 fastapi>=0.110.0,<1
+# FastAPI telemetry 仍传入日志接口的位置参数；1.46.0 已改为仅允许关键字参数
+opentelemetry-api>=1.44.0,<1.46.0
 uvicorn[standard]>=0.27.0,<1
 pydantic>=2.5.0,<3

@@ -26,6 +26,10 @@ jobs:
             requirements/dev.txt
       - name: 安装开发依赖
         run: python -m pip install -r requirements/dev.txt
+      - name: 检查并记录 Python 依赖
+        run: |
+          python -m pip check
+          python -m pip list --format=freeze
       - name: 运行离线场景与回归
         run: python -m pytest -q
 

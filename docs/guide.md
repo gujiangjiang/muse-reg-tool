@@ -166,8 +166,11 @@ python scripts/import_icloud.py --limit 10 --save-only
 
 ```bash
 python -m pip install -r requirements/dev.txt
+python -m pip check
 python -m pytest -q
 ```
+
+依赖更新应在新建虚拟环境中重新安装并验收。运行依赖暂将 `opentelemetry-api` 限制在 `>=1.44.0,<1.46.0`，避免 FastAPI telemetry 使用位置参数调用 1.46.0 的新日志接口时报错；这一限制也用于生产安装。
 
 pytest 会使用临时数据库和日志目录，并阻止意外真实网络请求。测试包含原有的 18 个冒烟场景，以及数据库回收、凭据更新、iCloud 并发 / 回滚、日志隔离、API 边界、自定义邮箱及人工验证的完整交互回归。也可单独运行原有入口：
 
@@ -190,6 +193,6 @@ npm run build
 
 生产构建会更新 `frontend/dist/`，前端源码及对应构建资源应一起提交。开发模式可用 `npm run dev`，默认地址为 `http://127.0.0.1:5667/static/`，`/api` 转发到本地 8766 端口。
 
-GitHub Actions 会执行 Python 3.10 / 3.12 / 3.13 离线测试、前端测试和构建资源一致性检查。维护与提交规范见 [AGENTS.md](../AGENTS.md)，版本变化见 [changelog.md](changelog.md)。
+GitHub Actions 会全新安装 Python 3.10 / 3.12 / 3.13 依赖，检查依赖一致性并记录实际版本，再执行离线测试、前端测试和构建资源一致性检查。维护与提交规范见 [AGENTS.md](../AGENTS.md)，版本变化见 [changelog.md](changelog.md)。
 
 模块边界与兼容入口见 [架构说明](architecture.md)，本轮离线验收证据、已知边界及本地联调步骤见 [验收与交接](verification.md)。
