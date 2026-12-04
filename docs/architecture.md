@@ -67,3 +67,5 @@ Pinia `stores/runtime.js` 保留对外门面、单次任务连接/恢复/轮询�
 原 `flow.MuseClient`、`flow.resolve_exit_ip`、`registrar.LOG_DIR`、Provider 工厂和 `db.DB_PATH` 仍是有效注入入口。旧邮箱聚合入口、compat 模块、客户端异常类型、解析器和常量保留显式导出；新增模块保留上游来源说明。
 
 变更时应保护 `tests/contracts/` 中的 OpenAPI 和邮箱元数据基线。现有边界为 41 个 API 操作、16 个请求模型、12 个前端页面和 7 种导出格式。不要为了整理代码更改 Graph→IMAP 次序、等待预算、验证码时间容差、兑换重试或 CLI/WebUI 代理回退策略。当前已知边界与验收范围见 [验收与交接](verification.md)。
+
+测试统一位于根目录 `tests/`：`frontend/` 由 Node.js 执行，`unit/` 与 `integration/` 由 pytest 执行，`contracts/` 保存固定基线。前端依赖仍在 `frontend/` 安装；后端的临时数据库与网络隔离由 `tests/conftest.py` 管理。运行命令见[开发与验收](guide.md#开发与验收)。

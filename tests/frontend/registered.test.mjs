@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
-import { usePaginatedList } from '../src/composables/usePaginatedList.js'
+import { usePaginatedList } from '../../frontend/src/composables/usePaginatedList.js'
 
 const ref = value => ({ value })
 const plain = value => JSON.parse(JSON.stringify(value))
@@ -18,7 +18,7 @@ function feature(path, name, overrides = {}) {
     b64ToBytes: value => Buffer.from(value, 'base64'),
     ...overrides,
   }
-  const source = readFileSync(new URL(`../src/${path}.js`, import.meta.url), 'utf8')
+  const source = readFileSync(new URL(`../../frontend/src/${path}.js`, import.meta.url), 'utf8')
     .replace(/^import .+\n/gm, '').replace(/^export /gm, '')
   vm.createContext(context)
   vm.runInContext(`${source}\nglobalThis.create = ${name}`, context)

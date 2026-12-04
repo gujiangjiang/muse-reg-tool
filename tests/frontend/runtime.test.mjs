@@ -5,7 +5,7 @@ import vm from 'node:vm'
 
 // 用可控的 SSE、HTTP 和计时器验收状态交互，避免依赖浏览器或真实服务。
 const source = ['runtime/logs.js', 'runtime/autoStream.js', 'runtime.js'].map(path =>
-  readFileSync(new URL(`../src/stores/${path}`, import.meta.url), 'utf8')
+  readFileSync(new URL(`../../frontend/src/stores/${path}`, import.meta.url), 'utf8')
     .replace(/^import .+\n/gm, '').replace(/^export /gm, ''),
 ).join('\n')
 

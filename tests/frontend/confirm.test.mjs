@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import vm from 'node:vm'
 
-const source = readFileSync(new URL('../src/composables/useConfirm.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../../frontend/src/composables/useConfirm.js', import.meta.url), 'utf8')
   .replace(/^import .+\n/gm, '').replace('export function', 'function')
 
 test('共用确认保持配置，仅将取消和关闭视为放弃操作', async () => {

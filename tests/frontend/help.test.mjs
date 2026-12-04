@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { filterHelpGuides } from '../src/content/help.js'
+import { filterHelpGuides } from '../../frontend/src/content/help.js'
 
 test('帮助搜索忽略大小写，并匹配指南中的格式和操作说明', () => {
   const guides = filterHelpGuides('HOTMAIL refresh_token')

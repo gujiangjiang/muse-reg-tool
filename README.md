@@ -50,7 +50,6 @@
 │   │   ├── composables/          # 分页、确认与按需读取凭证
 │   │   ├── stores/               # Pinia 状态与日志、批量 SSE 协作模块
 │   │   └── api/                  # 领域请求与兼容入口
-│   ├── test/                     # 前端单元测试
 │   └── dist/                     # 后端托管的生产构建资源
 ├── scripts/                      # 服务启动与维护入口
 │   ├── import_icloud.py          # 可选的 iCloud 同步命令
@@ -58,6 +57,7 @@
 │   ├── macos/start.command       # macOS 双击启动入口
 │   └── windows/                  # Windows 启停脚本
 ├── tests/
+│   ├── frontend/                 # Node.js 前端逻辑与状态交互测试
 │   ├── integration/              # 数据库、API 和跨模块离线测试
 │   ├── unit/                     # 协议、邮箱、流程与调度测试
 │   └── contracts/                # OpenAPI 与邮箱元数据基线

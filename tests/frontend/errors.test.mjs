@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { requestErrorMessage } from '../src/api/errors.js'
+import { requestErrorMessage } from '../../frontend/src/api/errors.js'
 
 test('保留普通接口和邮箱导入错误', () => {
   assert.equal(requestErrorMessage({ detail: '邮箱不可用' }), '邮箱不可用')

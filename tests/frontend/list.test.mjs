@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { usePaginatedList } from '../src/composables/usePaginatedList.js'
+import { usePaginatedList } from '../../frontend/src/composables/usePaginatedList.js'
 
 test('列表保持分页重置、请求参数、加载标志和异常提示', async () => {
   const page = { value: 3 }, loading = { value: false }

@@ -6,7 +6,7 @@
   "description": "Muse Reg Tool 邮箱、代理与账号管理工作台 (Vue3 + Element Plus)",
   "scripts": {
     "dev": "vite",
-    "test": "node --test test/*.test.js",
+    "test": "node --test ../tests/frontend/*.test.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },

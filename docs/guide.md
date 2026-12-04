@@ -160,7 +160,9 @@ python scripts/import_icloud.py --limit 10 --save-only
 
 ## 开发与验收
 
-安装开发依赖后运行全部离线测试：
+测试统一存放在根目录 `tests/`：`frontend/` 为 Node.js 前端测试，`unit/` 与 `integration/` 为 Python 后端测试，`contracts/` 保存 API 和邮箱契约基线。前后端分别使用自己的测试执行器和依赖。
+
+安装开发依赖后运行后端离线测试：
 
 ```bash
 python -m pip install -r requirements/dev.txt
@@ -183,6 +185,8 @@ npm ci
 npm test
 npm run build
 ```
+
+`npm test` 会运行根目录 `tests/frontend/*.test.mjs`。测试使用 `.mjs` 显式声明 ES Module，所需前端依赖仍由 `frontend/package.json` 管理并从 `frontend/node_modules/` 解析。在仓库根目录也可执行 `npm --prefix frontend test`。
 
 生产构建会更新 `frontend/dist/`，前端源码及对应构建资源应一起提交。开发模式可用 `npm run dev`，默认地址为 `http://127.0.0.1:5667/static/`，`/api` 转发到本地 8766 端口。
 
