@@ -272,6 +272,7 @@ def _do_register(
             pass
         _queue_message(run_id, None)
         _current_run.run_id = None
+        db.close_thread_connections()
 
 
 def start_registration(account: dict, options: dict) -> str:

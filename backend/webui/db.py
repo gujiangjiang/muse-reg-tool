@@ -56,6 +56,22 @@ def _conn() -> sqlite3.Connection:
         return con
 
 
+def close_thread_connections() -> None:
+    """Release connections owned by the current finished worker only."""
+    with _conn_pool_lock:
+        cache = getattr(_tls, "conns", {})
+        connections = list(cache.values())
+        cache.clear()
+        for connection in connections:
+            if connection in _all_conns:
+                _all_conns.remove(connection)
+    for connection in connections:
+        try:
+            connection.close()
+        except Exception:
+            pass
+
+
 def close_connections() -> None:
     """关闭所有线程缓存的 SQLite 连接（供测试清理或退出时释放 Windows 文件句柄）。"""
     global _conn_generation

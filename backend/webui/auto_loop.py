@@ -314,7 +314,10 @@ class AutoLoopController:
                     f"已结束 (成功 {self._registered_ok} / 地区受限 {self._registered_waitlist} "
                     f"/ 失败 {self._registered_fail} / 换IP {self._ip_switches} 次)"
                 )
-            self._broadcast("state", self._snapshot())
+            try:
+                self._broadcast("state", self._snapshot())
+            finally:
+                db.close_thread_connections()
 
     def _worker_loop(self, worker_id: int):
         proxy_line: Optional[str] = None
@@ -541,6 +544,7 @@ class AutoLoopController:
                         time.sleep(0.1)
         finally:
             self._release_proxy(proxy_line)
+            db.close_thread_connections()
 
     def _wait_run_finish(self, run_id: str, timeout: int = 900) -> dict:
         deadline = time.time() + timeout

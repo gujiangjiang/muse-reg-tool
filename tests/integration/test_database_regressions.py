@@ -85,3 +85,24 @@ def test_failed_batch_cannot_be_committed_by_next_operation(temporary_database):
     db.set_setting("unrelated", "value")
     with sqlite3.connect(db.DB_PATH) as observer:
         assert observer.execute("SELECT COUNT(*) FROM outlook_accounts").fetchone()[0] == 0
+
+
+def test_finished_workers_release_only_their_own_connections(temporary_database):
+    db = temporary_database
+    main_connection = db._conn()
+    baseline = len(db._all_conns)
+
+    def work():
+        try:
+            assert db.stats()["total"] == 0
+        finally:
+            db.close_thread_connections()
+
+    workers = [threading.Thread(target=work) for _ in range(30)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout=5)
+        assert not worker.is_alive()
+    assert len(db._all_conns) == baseline
+    assert main_connection.execute("SELECT 1").fetchone()[0] == 1
