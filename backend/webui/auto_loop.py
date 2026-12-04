@@ -59,11 +59,12 @@ class AutoLoopController:
         self._ip_switches = 0
 
         self._worker_status: dict[int, dict] = {}
+        self._reservations: set[int] = set()
         self._last_message = ""
         self._subscribers: list[queue.Queue] = []
 
         self._proxy_pool: list[str] = []
-        self._proxy_claims: set[str] = set()
+        self._proxy_claims: dict[str, int] = {}
         self._pool_bad: set[str] = set()
         self._concurrency: int = 1
         self._max_per_ip: int = 6
@@ -85,6 +86,7 @@ class AutoLoopController:
             self._registered_fail = 0
             self._ip_switches = 0
             self._worker_status.clear()
+            self._reservations.clear()
             self._proxy_claims.clear()
             self._pool_bad.clear()
 
@@ -174,7 +176,7 @@ class AutoLoopController:
                 return (self._options.get("proxy") or "").strip()
 
             if current and current not in self._pool_bad and current != avoid:
-                self._proxy_claims.add(current)
+                self._proxy_claims.setdefault(current, 1)
                 return current
 
             free_candidates = [
@@ -183,7 +185,7 @@ class AutoLoopController:
             ]
             if free_candidates:
                 chosen = random.choice(free_candidates)
-                self._proxy_claims.add(chosen)
+                self._proxy_claims[chosen] = self._proxy_claims.get(chosen, 0) + 1
                 return chosen
 
             # 没有完全空闲且未 avoid 的，退而求其次找非 bad 的未占用行
@@ -193,7 +195,7 @@ class AutoLoopController:
             ]
             if fallback_free:
                 chosen = random.choice(fallback_free)
-                self._proxy_claims.add(chosen)
+                self._proxy_claims[chosen] = self._proxy_claims.get(chosen, 0) + 1
                 return chosen
 
             # 池内代理少于并发 worker 数时共享非 bad 代理
@@ -201,14 +203,18 @@ class AutoLoopController:
             pool = non_bad or list(self._proxy_pool)
             chosen = random.choice(pool)
             logger.info(f"[auto_loop] 代理池已满载，共享代理节点: {proxy_endpoint(chosen)}")
-            self._proxy_claims.add(chosen)
+            self._proxy_claims[chosen] = self._proxy_claims.get(chosen, 0) + 1
             return chosen
 
     def _release_proxy(self, line: Optional[str]) -> None:
         if not line:
             return
         with self._lock:
-            self._proxy_claims.discard(line)
+            remaining = self._proxy_claims.get(line, 0) - 1
+            if remaining > 0:
+                self._proxy_claims[line] = remaining
+            else:
+                self._proxy_claims.pop(line, None)
 
     # ──────────────────────── 状态与通知 ────────────────────────
 
@@ -325,6 +331,7 @@ class AutoLoopController:
         uses = 0
         retries = 0
         current_account: Optional[dict] = None
+        active_run = False
         idle_round = 0
 
         try:
@@ -338,6 +345,8 @@ class AutoLoopController:
                         db.release_unused(current_account["email"])
                         current_account = None
                         retries = 0
+                        with self._lock:
+                            self._reservations.discard(worker_id)
                     while self._pause_event.is_set() and not self._stop_event.is_set():
                         time.sleep(0.4)
                     if self._stop_event.is_set():
@@ -353,10 +362,13 @@ class AutoLoopController:
                 # 领取新邮箱（若是 pre-send 重试则复用 current_account）
                 if current_account is None:
                     with self._lock:
+                        if self._stop_event.is_set():
+                            return
                         if self._target_count and (
-                            self._registered_ok + len(self._worker_status) >= self._target_count
+                            self._registered_ok + len(self._reservations) >= self._target_count
                         ):
                             return
+                        self._reservations.add(worker_id)
 
                     if pooled:
                         acc = db.claim_next(kind=mail_source)
@@ -374,6 +386,8 @@ class AutoLoopController:
                         }
 
                     if not acc:
+                        with self._lock:
+                            self._reservations.discard(worker_id)
                         idle_round += 1
                         if idle_round == 1:
                             with self._lock:
@@ -392,6 +406,9 @@ class AutoLoopController:
                     current_account = acc
                     retries = 0
 
+                if self._stop_event.is_set():
+                    return
+
                 # 选择或复用 sticky 代理
                 if proxy_line is None:
                     proxy_line = self._pick_proxy(current=None, avoid=avoid_proxy)
@@ -403,11 +420,14 @@ class AutoLoopController:
 
                 try:
                     run_id = registrar.start_registration(current_account, run_options)
+                    active_run = True
                 except Exception as exc:
                     logger.exception(f"[worker-{worker_id}] 启动注册异常: {exc}")
                     if pooled:
                         db.release_unused(current_account["email"])
                     current_account = None
+                    with self._lock:
+                        self._reservations.discard(worker_id)
                     time.sleep(1.5)
                     continue
 
@@ -428,6 +448,7 @@ class AutoLoopController:
                 })
 
                 run_row = self._wait_run_finish(run_id)
+                active_run = False
                 with self._lock:
                     self._worker_status.pop(worker_id, None)
 
@@ -440,6 +461,7 @@ class AutoLoopController:
                 if st == "done":
                     with self._lock:
                         self._registered_ok += 1
+                        self._reservations.discard(worker_id)
                         self._last_message = (
                             f"成功 {self._registered_ok} / 受限 {self._registered_waitlist} / 失败 {self._registered_fail}"
                         )
@@ -492,12 +514,15 @@ class AutoLoopController:
                             current_account = reclaimed
                         else:
                             current_account = None
+                            with self._lock:
+                                self._reservations.discard(worker_id)
                     self._broadcast("state", self._snapshot())
                     continue
 
                 elif cat == "region_waitlist":
                     with self._lock:
                         self._registered_waitlist += 1
+                        self._reservations.discard(worker_id)
                     current_account = None
                     retries = 0
                     self._broadcast("run_finished", {
@@ -520,6 +545,7 @@ class AutoLoopController:
 
                     with self._lock:
                         self._registered_fail += 1
+                        self._reservations.discard(worker_id)
                         self._last_message = f"最近失败 [{stage}]: {err[:80]}"
                     current_account = None
                     retries = 0
@@ -544,24 +570,24 @@ class AutoLoopController:
                             break
                         time.sleep(0.1)
         finally:
+            if not active_run and current_account is not None and current_account.get("pooled_claimed"):
+                db.release_unused(current_account["email"])
+            with self._lock:
+                self._reservations.discard(worker_id)
             self._release_proxy(proxy_line)
             db.close_thread_connections()
 
     def _wait_run_finish(self, run_id: str, timeout: int = 900) -> dict:
         deadline = time.time() + timeout
-        while time.time() < deadline:
+        warned = False
+        while True:
             row = db.get_run(run_id)
             if row and row.get("status") in ("done", "failed"):
                 return row
-            if self._stop_event.is_set():
-                # 即使请求停止，也多等几秒让在途 run 写完状态
-                time.sleep(0.5)
-                row2 = db.get_run(run_id)
-                if row2 and row2.get("status") in ("done", "failed"):
-                    return row2
-                return row2 or {"status": "failed", "error": "stopped"}
+            if not warned and time.time() >= deadline:
+                warned = True
+                self._trigger_pause_alert(f"任务 {run_id} 等待超过 {timeout}s，已停止领取并继续跟踪在途任务")
             time.sleep(0.6)
-        return {"status": "failed", "error": f"run timeout {timeout}s", "error_category": "timeout"}
 
 
 CONTROLLER = AutoLoopController()
