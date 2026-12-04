@@ -22,7 +22,8 @@ from backend.protocol.musepy import falco as _falco
 from backend.protocol.musepy.client import (
     MuseAuthError, MuseClient, MuseError, normalize_proxy, parse_two_factor_methods, random_dob,
 )
-from backend.protocol.musepy.runner import GIVEN_NAMES, PRE_SEND_STAGES, SURNAMES, TRANSPORT_MARKERS
+from backend.core.persona import GIVEN_NAMES, SURNAMES
+from backend.core.registration_policy import PRE_SEND_STAGES, TRANSPORT_MARKERS
 
 logger = logging.getLogger("muse.flow")
 

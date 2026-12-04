@@ -18,7 +18,7 @@ import time
 from typing import Optional
 
 from backend.mail.providers import MailProviderError, get_provider_class
-from backend.protocol.musepy.runner import proxy_endpoint
+from backend.network.proxy_cli import proxy_endpoint
 
 from . import db, registrar
 

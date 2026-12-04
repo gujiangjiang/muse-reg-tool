@@ -11,23 +11,18 @@ from . import caa as _caa
 from . import otp as _otp
 from .client import MuseClient, MuseError, random_dob
 
-PRE_SEND_STAGES = frozenset({"initialized", "bootstrap", "restart"})
-AUTH_STAGES = PRE_SEND_STAGES | {"send_otp", "wait_otp", "confirm_otp", "completion"}
-
-TRANSPORT_MARKERS = (
-    "curl: (35)", "curl: (28)", "curl: (7)", "curl: (56)", "curl: (52)",
-    "timed out", "connectionerror", "connection reset", "connection refused",
+from backend.core.registration_policy import (
+    PRE_SEND_STAGES,
+    AUTH_STAGES,
+    TRANSPORT_MARKERS,
 )
 
+
 # 常用日本姓名池（姓 / 名），register_completion 语义：first_name=名、last_name=姓
-SURNAMES = ["佐藤", "鈴木", "高橋", "田中", "伊藤", "渡辺", "山本", "中村", "小林", "加藤",
-            "吉田", "山田", "佐々木", "山口", "松本", "井上", "木村", "林", "斎藤", "清水",
-            "山崎", "森", "池田", "橋本", "阿部", "石川", "前田", "藤田", "小川", "岡田",
-            "後藤", "長谷川", "石井", "村上", "近藤", "坂本", "遠藤", "青木", "藤井", "西村"]
-GIVEN_NAMES = ["ヨウ", "タクミ", "ユウキ", "ハルト", "ソウタ", "リク", "カイト", "ミナト", "ハル", "アオイ",
-               "ヒナタ", "ツバサ", "レン", "コウ", "シュン", "ナオキ", "ケイタ", "ダイキ", "リョウ", "ユウト",
-               "サクラ", "ユイ", "メイ", "アカリ", "ヒカリ", "ノゾミ", "ミサキ", "カナ", "リナ", "ユナ",
-               "ソラ", "カイ", "トワ", "イツキ", "アサヒ", "マコト", "タケル", "ジン", "カズマ", "ユウマ"]
+from backend.core.persona import (
+    SURNAMES,
+    GIVEN_NAMES,
+)
 
 
 def _lines(path):
