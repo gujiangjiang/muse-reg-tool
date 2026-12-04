@@ -15,6 +15,7 @@ import uuid
 from urllib.parse import urlencode, urljoin, urlsplit, urlunsplit
 
 from curl_cffi import requests as cr
+from backend.network.tls_retry import TlsRetrySession, TLS_ERROR_MARKERS
 
 logger = logging.getLogger("muse.client")
 
@@ -88,7 +89,7 @@ DISCLOSURE_TEXT_JA = (
     "プライバシーに関するMuseのアプローチについて詳しくはMuseプライバシーポリシーをご覧ください。"
 )
 
-_TLS_ERROR_MARKERS = ("curl: (35)", "tls connect error", "openssl_internal", "sslerror")
+_TLS_ERROR_MARKERS = TLS_ERROR_MARKERS
 
 
 def _registrable_domain(host: str) -> str:
@@ -108,66 +109,16 @@ def _compute_sec_fetch_site(prev_host: str | None, next_host: str | None) -> str
     return "cross-site"
 
 
-def normalize_proxy(proxy: str | None) -> str | None:
-    p = (proxy or "").strip()
-    if not p:
-        return None
-    low = p.lower()
-    if low.startswith("socks5://"):
-        return "socks5h://" + p[len("socks5://"):]
-    if "://" in p:
-        return p
-    if "@" in p:
-        return f"http://{p}"
-    parts = p.split(":")
-    if len(parts) == 4:
-        host, port, user, password = parts
-        return f"http://{user}:{password}@{host}:{port}"
-    if len(parts) == 2:
-        host, port = parts
-        return f"http://{host}:{port}"
-    return f"http://{p}"
+from backend.network.proxy import (
+    normalize_proxy,
+)
 
 
-class _TlsRetrySession:
-    """原会话重试偶发 TLS 握手瞬断（curl: (35)），保留已种下的 Cookie。"""
-
-    def __init__(self, inner, retries: int = 2, backoff: float = 1.2):
-        object.__setattr__(self, "_inner", inner)
-        object.__setattr__(self, "_retries", max(0, int(retries)))
-        object.__setattr__(self, "_backoff", float(backoff))
-
-    def __getattr__(self, name):
-        return getattr(object.__getattribute__(self, "_inner"), name)
-
-    def __setattr__(self, name, value):
-        setattr(object.__getattribute__(self, "_inner"), name, value)
-
-    def _call(self, method: str, *args, **kwargs):
-        inner = object.__getattribute__(self, "_inner")
-        retries = object.__getattribute__(self, "_retries")
-        backoff = object.__getattribute__(self, "_backoff")
-        fn = getattr(inner, method)
-        for attempt in range(retries + 1):
-            try:
-                return fn(*args, **kwargs)
-            except Exception as exc:
-                msg = str(exc).lower()
-                if not any(m in msg for m in _TLS_ERROR_MARKERS) or attempt >= retries:
-                    raise
-                wait = backoff * (attempt + 1)
-                url = args[0] if args else kwargs.get("url", "?")
-                logger.warning(
-                    "TLS 握手瞬断，%.1fs 后原会话重试 (%d/%d): %s",
-                    wait, attempt + 1, retries, str(url)[:80],
-                )
-                time.sleep(wait)
-
-    def get(self, *args, **kwargs):
-        return self._call("get", *args, **kwargs)
-
-    def post(self, *args, **kwargs):
-        return self._call("post", *args, **kwargs)
+class _TlsRetrySession(TlsRetrySession):
+    """Compatibility wrapper preserving protocol retry policy."""
+    def __init__(self, inner, retries=2, backoff=1.2):
+        super().__init__(inner, retries=retries, backoff=backoff, logger=logger,
+                         message="TLS 握手瞬断，%.1fs 后原会话重试 (%d/%d): %s")
 
 
 class MuseError(RuntimeError):
