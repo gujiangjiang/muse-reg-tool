@@ -109,3 +109,28 @@ def test_repeated_sync_preserves_previously_exported_keys(icloud_workbench, monk
     assert combined[:2] == first
     assert len(combined) == 4
     assert len({line.split("----", 1)[0] for line in combined}) == 4
+
+
+@pytest.mark.parametrize("failure", ["export", "import"])
+def test_sync_recovers_committed_keys_after_downstream_failure(icloud_workbench, monkeypatch, tmp_path, failure):
+    from backend.webui import db
+    service = icloud_workbench
+    db.close_connections()
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "muse.db")
+    db.init_db()
+    try:
+        with monkeypatch.context() as context:
+            target, name = (service, "_append_export") if failure == "export" else (db, "import_accounts")
+            context.setattr(target, name, lambda *args, **kwargs: (_ for _ in ()).throw(OSError("injected downstream failure")))
+            with pytest.raises(OSError, match="injected downstream failure"):
+                service.sync_icloud_to_muse(limit=2)
+        with sqlite3.connect(service.ICLOUD_DB) as connection:
+            before = connection.execute("SELECT address_id,token_hash FROM address_public_access ORDER BY address_id").fetchall()
+        result = service.sync_icloud_to_muse(limit=2)
+        assert result["found"] == result["inserted"] == 2
+        with sqlite3.connect(service.ICLOUD_DB) as connection:
+            assert connection.execute("SELECT address_id,token_hash FROM address_public_access ORDER BY address_id").fetchall() == before
+        assert len(service.TXT_OUTPUT.read_text().splitlines()) == 2
+        assert db.stats()["total"] == 2
+    finally:
+        db.close_connections()

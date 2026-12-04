@@ -12,10 +12,14 @@ import hashlib
 import os
 import secrets
 import sqlite3
+import threading
 import urllib.parse
 from pathlib import Path
 
 from backend.paths import PROJECT_ROOT, icloud_export_path
+from .icloud_transfer import acknowledge, journal_path, pending_lines, remember
+
+_sync_lock = threading.RLock()
 
 ICLOUD_DB = Path(
     os.environ.get("ICLOUD_DB_PATH")
@@ -51,6 +55,10 @@ def generate_icloud_lines(limit: int = 0) -> list[str]:
             for addr_id, email in con.execute(query, params).fetchall():
                 token = secrets.token_urlsafe(32)
                 new_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+                encoded_email = urllib.parse.quote(email)
+                relay_url = f"http://127.0.0.1:4173/openapi/mail/{encoded_email}/{token}/latest"
+                line = f"{email}----{relay_url}"
+                remember(journal_path(TXT_OUTPUT), ICLOUD_DB, addr_id, new_hash, line)
                 cur = con.execute(
                     """
                     INSERT INTO address_public_access (address_id, token_hash, created_at)
@@ -64,9 +72,7 @@ def generate_icloud_lines(limit: int = 0) -> list[str]:
                 )
                 if cur.rowcount != 1:
                     continue
-                encoded_email = urllib.parse.quote(email)
-                relay_url = f"http://127.0.0.1:4173/openapi/mail/{encoded_email}/{token}/latest"
-                lines.append(f"{email}----{relay_url}")
+                lines.append(line)
     finally:
         con.close()
     return lines
@@ -77,22 +83,41 @@ def _append_export(lines: list[str]) -> None:
     if not lines:
         return
     TXT_OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    existing = set(TXT_OUTPUT.read_text(encoding="utf-8").splitlines()) if TXT_OUTPUT.exists() else set()
+    lines = [line for line in lines if line not in existing]
+    if not lines:
+        return
     descriptor = os.open(TXT_OUTPUT, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(descriptor, "a", encoding="utf-8") as output:
         output.write("\n".join(lines) + "\n")
+        output.flush()
+        os.fsync(output.fileno())
+
+
+def _transfer_lines(limit):
+    if limit < 0:
+        raise ValueError("limit 不能为负数")
+    if not ICLOUD_DB.exists():
+        raise FileNotFoundError(f"未找到本地 iCloud 数据库: {ICLOUD_DB}")
+    pending = pending_lines(journal_path(TXT_OUTPUT), ICLOUD_DB, limit)
+    if limit and len(pending) >= limit:
+        return pending
+    return pending + generate_icloud_lines(limit=limit - len(pending) if limit else 0)
 
 
 def sync_icloud_to_muse(limit: int = 0, save_txt: bool = True) -> dict:
     """供 WebUI 或脚本调用：同步本地 4173 unused 邮箱进入 muse-reg 号池。"""
-    lines = generate_icloud_lines(limit=limit)
-    if not lines:
-        return {"found": 0, "parsed": 0, "inserted": 0, "updated": 0, "skipped": 0}
-    if save_txt:
-        _append_export(lines)
-    from backend.webui import db
+    with _sync_lock:
+        lines = _transfer_lines(limit)
+        if not lines:
+            return {"found": 0, "parsed": 0, "inserted": 0, "updated": 0, "skipped": 0}
+        if save_txt:
+            _append_export(lines)
+        from backend.webui import db
 
-    res = db.import_accounts("\n".join(lines), kind="icloud_relay")
-    return {"found": len(lines), **res}
+        res = db.import_accounts("\n".join(lines), kind="icloud_relay")
+        acknowledge(journal_path(TXT_OUTPUT), ICLOUD_DB, lines)
+        return {"found": len(lines), **res}
 
 
 def main():
@@ -105,19 +130,18 @@ def main():
     if args.limit < 0:
         parser.error("--limit 不能为负数")
 
-    lines = generate_icloud_lines(args.limit)
-    if not lines:
-        print("[!] 没有可用的 unused 邮箱")
-        return
-
-    _append_export(lines)
-    print(f"[+] 已导出 {len(lines)} 个账号到: {TXT_OUTPUT}")
-
-    if not args.save_only:
-        from backend.webui import db
-
-        res = db.import_accounts("\n".join(lines), kind="icloud_relay")
-        print(f"[+] 成功同步到 muse-reg 号池: {res}")
+    with _sync_lock:
+        lines = _transfer_lines(args.limit)
+        if not lines:
+            print("[!] 没有可用的 unused 邮箱")
+            return
+        _append_export(lines)
+        print(f"[+] 已导出 {len(lines)} 个账号到: {TXT_OUTPUT}")
+        if not args.save_only:
+            from backend.webui import db
+            res = db.import_accounts("\n".join(lines), kind="icloud_relay")
+            print(f"[+] 成功同步到 muse-reg 号池: {res}")
+        acknowledge(journal_path(TXT_OUTPUT), ICLOUD_DB, lines)
 
 
 if __name__ == "__main__":
