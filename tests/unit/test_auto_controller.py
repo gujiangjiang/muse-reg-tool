@@ -63,3 +63,55 @@ def test_shared_proxy_is_not_free_until_all_holders_release():
     assert controller._proxy_claims[second] == 1
     controller._release_proxy(second)
     assert not controller._proxy_claims
+
+
+def worker_harness(monkeypatch, controller, start, results):
+    events = []
+    monkeypatch.setattr('backend.webui.auto_loop.db.get_setting', lambda *args: 'cf_temp')
+    monkeypatch.setattr('backend.webui.auto_loop.get_provider_class', lambda _: SimpleNamespace(pooled=False))
+    monkeypatch.setattr('backend.webui.auto_loop.registrar.start_registration', start)
+    monkeypatch.setattr('backend.webui.auto_loop.time.sleep', lambda _: None)
+    monkeypatch.setattr(controller, '_snapshot', lambda: {})
+    monkeypatch.setattr(controller, '_broadcast', lambda kind, data: events.append((kind, data)))
+    monkeypatch.setattr(controller, '_wait_run_finish', Mock(side_effect=results))
+    controller._state = AutoLoopState.RUNNING
+    controller._target_count = 1
+    controller._stop_on_reject = False
+    return events
+
+
+def test_waitlist_does_not_consume_success_target(monkeypatch):
+    controller = AutoLoopController()
+    starts = Mock(side_effect=['waitlist', 'success'])
+    events = worker_harness(monkeypatch, controller, starts, [
+        {'status': 'failed', 'error_category': 'region_waitlist'}, {'status': 'done'},
+    ])
+    controller._worker_loop(0)
+    assert starts.call_count == 2
+    assert (controller._registered_ok, controller._registered_waitlist, controller._registered_fail) == (1, 1, 0)
+    assert not controller._reservations and not controller._worker_status
+    assert [data['ok'] for kind, data in events if kind == 'run_finished'] == [False, True]
+
+
+def test_start_failure_returns_target_reservation_for_replacement(monkeypatch):
+    controller = AutoLoopController()
+    starts = Mock(side_effect=[RuntimeError('offline start failure'), 'success'])
+    worker_harness(monkeypatch, controller, starts, [{'status': 'done'}])
+    controller._worker_loop(0)
+    assert starts.call_count == 2
+    assert controller._registered_ok == 1 and not controller._reservations
+
+
+def test_pre_send_retry_keeps_email_and_changes_proxy(monkeypatch):
+    controller = AutoLoopController()
+    starts = Mock(side_effect=['network-failure', 'success'])
+    worker_harness(monkeypatch, controller, starts, [
+        {'status': 'failed', 'error_category': 'pre_send_network'}, {'status': 'done'},
+    ])
+    controller._proxy_pool = ['first.example.test:80', 'second.example.test:80']
+    controller._worker_loop(0)
+    first, second = starts.call_args_list
+    assert first.args[0]['email'] == second.args[0]['email']
+    assert first.args[1]['proxy'] != second.args[1]['proxy']
+    assert controller._ip_switches == 1 and controller._registered_fail == 0
+    assert not controller._proxy_claims and not controller._reservations
