@@ -20,6 +20,7 @@ from backend.mail.providers import (  # noqa: E402
 
 from . import db  # noqa: E402
 from .verification import RunVerification, VerificationCancelled, VerificationConflict
+from .streams import RunEvents
 from backend.paths import log_directory  # noqa: E402
 
 _run_queues: dict[str, queue.Queue] = {}
@@ -288,7 +289,7 @@ def start_registration(account: dict, options: dict) -> str:
         db.create_run(run_id, account["email"], str(log_file))
         created = True
 
-        q: queue.Queue = queue.Queue(maxsize=2500)
+        q = RunEvents(maxsize=2500)
         with _lock:
             # 允许刷新后继续订阅，同时限制无人订阅的已结束任务占用内存。
             completed = sorted(_finished_queues, key=_finished_queues.get, reverse=True)

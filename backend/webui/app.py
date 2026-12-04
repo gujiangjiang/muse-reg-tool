@@ -27,6 +27,7 @@ from backend.mail.providers import (  # noqa: E402
     validate_email,
 )
 
+from .streams import HEARTBEAT, SSE_HEADERS, queue_messages
 from . import db, export_formats, registrar  # noqa: E402
 from .auto_loop import CONTROLLER as AUTO_LOOP  # noqa: E402
 
@@ -490,49 +491,23 @@ def api_cancel_verification(run_id: str):
 
 @app.get("/api/runs/{run_id}/stream")
 async def api_stream(run_id: str, request: Request):
-    q = registrar.get_run_queue(run_id)
-    if q is None:
+    history = registrar.get_run_queue(run_id)
+    if history is None:
         raise HTTPException(404, "run_id not found or finished")
+    messages = history.subscribe() if hasattr(history, "subscribe") else history
 
     async def event_gen():
-        ended = False
-        heartbeat_at = time.monotonic()
-        try:
-            while True:
-                if await request.is_disconnected():
-                    break
-                try:
-                    msg = q.get_nowait()
-                except queue.Empty:
-                    if time.monotonic() - heartbeat_at >= 15:
-                        yield ": heartbeat\n\n"
-                        heartbeat_at = time.monotonic()
-                    await asyncio.sleep(0.2)
-                    continue
-                if msg is None:
-                    ended = True
-                    yield "event: end\ndata: {}\n\n"
-                    break
-                if not msg:
-                    yield ": heartbeat\n\n"
-                    continue
-                if msg.startswith("__EVENT__:"):
-                    yield f"event: status\ndata: {msg[len('__EVENT__:'):]}\n\n"
-                else:
-                    yield f"event: log\ndata: {json.dumps({'line': msg}, ensure_ascii=False)}\n\n"
-        finally:
-            if ended:
-                registrar.remove_run_queue(run_id)
+        async for msg in queue_messages(messages, request, heartbeat=15):
+            if msg is HEARTBEAT or msg == "":
+                yield ": heartbeat\n\n"
+            elif msg is None:
+                yield "event: end\ndata: {}\n\n"
+            elif msg.startswith("__EVENT__:"):
+                yield f"event: status\ndata: {msg[len('__EVENT__:'):]}\n\n"
+            else:
+                yield f"event: log\ndata: {json.dumps({'line': msg}, ensure_ascii=False)}\n\n"
 
-    return StreamingResponse(
-        event_gen(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-            "Connection": "keep-alive",
-        },
-    )
+    return StreamingResponse(event_gen(), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
 @app.get("/api/runs")
@@ -826,33 +801,18 @@ async def api_auto_stream(request: Request):
     q = AUTO_LOOP.subscribe()
 
     async def gen():
-        loop = asyncio.get_event_loop()
         try:
-            while True:
-                if await request.is_disconnected():
-                    break
-                try:
-                    msg = await loop.run_in_executor(None, lambda: q.get(timeout=30))
-                except Exception:
+            async for msg in queue_messages(q, request, heartbeat=30):
+                if msg is HEARTBEAT:
                     yield ": heartbeat\n\n"
-                    continue
-                if msg is None:
-                    break
-                kind = msg.get("kind", "state")
-                data = msg.get("data", {})
-                yield f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+                elif msg is not None:
+                    kind = msg.get("kind", "state")
+                    data = msg.get("data", {})
+                    yield f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
         finally:
             AUTO_LOOP.unsubscribe(q)
 
-    return StreamingResponse(
-        gen(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",
-            "Connection": "keep-alive",
-        },
-    )
+    return StreamingResponse(gen(), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
 # ════════════════════════ 静态资源 ════════════════════════
