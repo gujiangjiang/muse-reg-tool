@@ -1,6 +1,5 @@
 """Bounded per-run event history and non-blocking SSE queue transport."""
 import asyncio
-from collections import deque
 import queue
 import threading
 import time
@@ -12,7 +11,7 @@ HEARTBEAT = object()
 class RunEvents:
     """Each subscriber owns a cursor; a slow reader cannot consume another's end."""
     def __init__(self, maxsize=2500):
-        self._items = deque(maxlen=maxsize)
+        self._items = [None] * max(1, maxsize)
         self._sequence = 0
         self._lock = threading.Lock()
         self._legacy = self.subscribe()
@@ -20,7 +19,7 @@ class RunEvents:
     def put_nowait(self, message):
         with self._lock:
             self._sequence += 1
-            self._items.append((self._sequence, message))
+            self._items[self._sequence % len(self._items)] = message
 
     def subscribe(self):
         return RunSubscription(self)
@@ -36,10 +35,10 @@ class RunSubscription:
 
     def get_nowait(self):
         with self._events._lock:
-            for sequence, message in self._events._items:
-                if sequence > self._cursor:
-                    self._cursor = sequence
-                    return message
+            sequence = max(self._cursor + 1, self._events._sequence - len(self._events._items) + 1)
+            if sequence <= self._events._sequence:
+                self._cursor = sequence
+                return self._events._items[sequence % len(self._events._items)]
         raise queue.Empty
 
 
