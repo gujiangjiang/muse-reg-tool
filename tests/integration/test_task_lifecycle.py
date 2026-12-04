@@ -1,6 +1,8 @@
 """任务初始化、在途所有权与终态回收故障注入。"""
 import queue
 import threading
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -73,3 +75,37 @@ def test_claimed_provider_and_settings_are_frozen_before_thread_runs(task_store,
     db.set_setting("cf_admin_token", "after")
     assert captured[0]["mail_source"] == "icloud_relay"
     assert captured[0]["mail_settings"]["cf_admin_token"] == "before"
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_terminal_events_keep_original_database_order_and_release_resources(task_store, monkeypatch, tmp_path, failed):
+    db, registrar = task_store
+    account = db.claim_account("task@example.test")
+    run_id = "outcome-order"
+    db.create_run(run_id, account["email"], "unused")
+    registrar._run_queues[run_id] = queue.Queue()
+    result = registrar.MuseRegisterResult(email=account["email"], account_id="uid", session_token="session",
+                                          registered=True, status="registered_waitlist" if failed else "activated")
+    protocol = SimpleNamespace(result=result, run_register=Mock(return_value=result))
+    if failed:
+        protocol.run_register.side_effect = registrar.MuseFlowError(
+            "offline waitlist", stage="session_bootstrap", category="region_waitlist", registered=True,
+        )
+    monkeypatch.setattr(registrar, "MuseFlow", lambda **kwargs: protocol)
+    states = []
+    original_emit = registrar._emit_status
+
+    def emit(rid, kind, payload):
+        states.append((kind, db.get_run(rid)["status"]))
+        original_emit(rid, kind, payload)
+
+    monkeypatch.setattr(registrar, "_emit_status", emit)
+    registrar._do_register(run_id, account, {"mail_source": "icloud_relay", "otp_mode": "manual"}, tmp_path / "outcome.log")
+    assert states == [("phase", "running"), ("error", "failed") if failed else ("done", "running")]
+    assert db.get_run(run_id)["status"] == ("failed" if failed else "done")
+    assert db.get_registered(account["email"])["session_token"] == "session"
+    assert db.get_account(account["email"])["status"] == "done"
+    messages = list(registrar._run_queues[run_id].queue)
+    assert messages[-1] is None
+    assert registrar._current_run.run_id is None
+    assert run_id in registrar._finished_queues and run_id not in registrar._run_verifications

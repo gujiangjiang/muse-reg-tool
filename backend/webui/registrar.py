@@ -21,6 +21,8 @@ from backend.mail.providers import (  # noqa: E402
 from . import db  # noqa: E402
 from .verification import RunVerification, VerificationCancelled, VerificationConflict
 from .streams import RunEvents
+from .task_logging import TaskLogHandler
+from .registration_outcomes import RegistrationOutcomes
 from backend.mail.contracts import close_provider
 from backend.paths import log_directory  # noqa: E402
 
@@ -51,36 +53,13 @@ def _queue_message(run_id: str, message) -> None:
             pass
 
 
-class QueueLogHandler(logging.Handler):
+class QueueLogHandler(TaskLogHandler):
     """线程隔离的日志采集器：只捕获当前 run 线程产生的日志写入文件与 SSE 队列。"""
 
     def __init__(self, run_id: str, log_file: Path):
-        super().__init__()
-        self.run_id = run_id
-        self._fh = open(log_file, "a", encoding="utf-8")
-        self.setFormatter(logging.Formatter(
-            "%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-            datefmt="%H:%M:%S",
-        ))
-
-    def emit(self, record: logging.LogRecord):
-        try:
-            rid = getattr(_current_run, "run_id", None)
-            if rid != self.run_id:
-                return
-            msg = self.format(record)
-            self._fh.write(msg + "\n")
-            self._fh.flush()
-            _queue_message(self.run_id, msg)
-        except Exception:
-            pass
-
-    def close(self):
-        try:
-            self._fh.close()
-        except Exception:
-            pass
-        super().close()
+        super().__init__(run_id, log_file,
+                         current_run=lambda: getattr(_current_run, "run_id", None),
+                         emit=lambda rid, message: _queue_message(rid, message))
 
 
 def _emit_status(run_id: str, kind: str, payload: dict | str = ""):
@@ -110,12 +89,14 @@ def _do_register(
     custom_email = options.get("email_mode") == "custom"
     manual_otp = custom_email or options.get("otp_mode") == "manual"
     is_pooled = False
+    outcomes = RegistrationOutcomes(run_id, email, pooled=False, db=db, emit_status=_emit_status, log=log)
 
     flow: Optional[MuseFlow] = None
     mail = None
     try:
         mail_source = options.get("mail_source") or db.get_setting("mail_source", db.DEFAULT_MAIL_SOURCE)
         is_pooled = not custom_email and get_provider_class(mail_source).pooled
+        outcomes.pooled = is_pooled
         handler = QueueLogHandler(run_id, log_file)
         handler.setLevel(logging.INFO)
         root_logger.addHandler(handler)
@@ -181,95 +162,16 @@ def _do_register(
         log.info(f"[register] 开始 Muse 注册流程: {email}")
 
         result = flow.run_register(email=email) if manual_otp else flow.run_register(mail)
-        d = result.to_db_dict()
-        db.save_registered(d)
-        if is_pooled:
-            db.mark_done(email)
-
-        summary = {
-            "email": d["email"],
-            "status": d["status"],
-            "stage": d["stage"],
-            "account_id": d["account_id"],
-            "own_code": d["own_code"],
-            "used_invite_code": d["used_invite_code"],
-            "session_token_len": len(d.get("session_token") or ""),
-            "access_token_len": len(d.get("access_token") or ""),
-            "ip": d.get("ip") or "",
-            "last_error": d.get("last_error") or "",
-        }
-        _emit_status(run_id, "done", summary)
-        log.info(
-            f"[register] ✅ 完成 email={d['email']} status={d['status']} "
-            f"uid={d['account_id']} own_code={d['own_code'] or '(无)'} "
-            f"hatch_sess={summary['session_token_len']}"
-        )
-
-        category = "pending_redemption" if d.get("last_error") else ""
-        db.finish_run(
-            run_id,
-            "done",
-            error=d.get("last_error") or "",
-            category=category,
-            stage=d["stage"],
-            email=d["email"],
-        )
+        outcomes.success(result)
 
     except MuseFlowError as exc:
-        err = str(exc)
-        stage = exc.stage
-        category = exc.category
-        real_email = (flow.result.email if flow and flow.result.email else email)
-
-        if exc.registered and flow is not None:
-            d = flow.result.to_db_dict()
-            db.save_registered(d)
-            if is_pooled:
-                db.mark_done(email)
-            log.warning(
-                f"[register] ⚠️ 账号已注册保留但后续受限 (status={d['status']}, stage={stage}): {err}"
-            )
-        else:
-            log.error(f"[register] ❌ 失败 (stage={stage}, category={category}): {err}")
-            if is_pooled:
-                if category in {"pre_send_network", "cancelled", "verification_timeout"}:
-                    db.release_unused(email)
-                    log.warning(f"[register] {email} 已释放回 available ({category})")
-                else:
-                    db.mark_failed(email, f"[{stage}/{category}] {err}")
-
-        db.finish_run(run_id, "failed", err, category=category, stage=stage, email=real_email)
-        _emit_status(run_id, "error", {
-            "email": real_email,
-            "message": err,
-            "category": category,
-            "stage": stage,
-            "registered": exc.registered,
-            "status": flow.result.status if flow else "failed",
-        })
+        outcomes.flow_error(flow, exc)
 
     except MailProviderError as exc:
-        err = str(exc)
-        category = "account" if exc.fatal else "pre_send_network"
-        log.error(f"[register] 邮箱 Provider 错误 ({category}): {err}")
-        if is_pooled:
-            if exc.fatal:
-                db.mark_failed(email, f"[mail] {err}")
-            else:
-                db.release_unused(email)
-        db.finish_run(run_id, "failed", err, category=category, stage="initialized", email=email)
-        _emit_status(run_id, "error", {"email": email, "message": err, "category": category, "stage": "initialized"})
+        outcomes.mail_error(exc)
 
     except Exception as exc:
-        err = str(exc)
-        log.error(f"[register] 未预期异常: {err}\n{traceback.format_exc()}")
-        if is_pooled:
-            if flow is None:
-                db.release_unused(email)
-            else:
-                db.mark_failed(email, f"[unknown] {err}")
-        db.finish_run(run_id, "failed", err, category="unknown", stage="unknown", email=email)
-        _emit_status(run_id, "error", {"email": email, "message": err, "category": "unknown"})
+        outcomes.unexpected_error(flow, exc)
 
     finally:
         close_provider(mail)
