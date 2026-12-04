@@ -1,0 +1,132 @@
+{
+  "providers": [
+    {
+      "kind": "cf_temp",
+      "display_name": "CF Worker 临时邮箱",
+      "pooled": false,
+      "ephemeral": true,
+      "line_segments": 0,
+      "import_hint": "",
+      "import_placeholder": "",
+      "config_fields": [
+        {
+          "key": "cf_api_url",
+          "label": "Worker 地址",
+          "type": "text",
+          "required": true,
+          "placeholder": "https://mail.example.com",
+          "help": "Cloudflare Worker 的 HTTPS 地址，末尾不带斜杠"
+        },
+        {
+          "key": "cf_admin_token",
+          "label": "Admin Token",
+          "type": "password",
+          "required": true,
+          "placeholder": "",
+          "help": "Worker 环境变量 ADMIN_PASSWORDS 的值"
+        },
+        {
+          "key": "cf_domain",
+          "label": "收件域名",
+          "type": "text",
+          "required": true,
+          "placeholder": "example.com",
+          "help": "已配置 catch-all 的域名"
+        }
+      ]
+    },
+    {
+      "kind": "icloud_relay",
+      "display_name": "iCloud 中转 / OTP 链接池",
+      "pooled": true,
+      "ephemeral": false,
+      "line_segments": 2,
+      "import_hint": "email----取件链接或OTP源URL",
+      "import_placeholder": "xxx@icloud.com----http://127.0.0.1:4173/openapi/mail/xxx%40icloud.com/TOKEN/latest",
+      "config_fields": []
+    },
+    {
+      "kind": "outlook",
+      "display_name": "Hotmail / Outlook 接码池",
+      "pooled": true,
+      "ephemeral": false,
+      "line_segments": 4,
+      "import_hint": "每行一个：email----password----client_id----refresh_token",
+      "import_placeholder": "xxx@hotmail.com----Pass123----9e5f94bc-xxxx----M.C5xx_xxx",
+      "config_fields": []
+    }
+  ],
+  "relay": [
+    {
+      "input": "",
+      "output": []
+    },
+    {
+      "input": "[]",
+      "output": []
+    },
+    {
+      "input": "{\"email\":\"user@icloud.com\",\"message\":null}",
+      "output": []
+    },
+    {
+      "input": "[{\"otp\":\"123456\",\"time\":\"2026-01-01T00:00:00Z\"}]",
+      "output": [
+        {
+          "sender": "muse (OTP 源)",
+          "subject": "(OTP 源) 123456",
+          "body": "123456",
+          "date_str": "2026-01-01T00:00:00Z",
+          "ts": 1767225600.0,
+          "strict_utc": true,
+          "layout": "otp-feed",
+          "otp": "123456",
+          "uid": "2026-01-01T00:00:00Z:123456"
+        }
+      ]
+    },
+    {
+      "input": "<div>Muse verification code</div><span>654321</span>",
+      "output": [
+        {
+          "sender": "muse (通用扫描)",
+          "subject": "(通用扫描) 654321",
+          "body": "Muse verification code\n654321",
+          "date_str": "",
+          "ts": null,
+          "layout": "scan",
+          "otp": "654321"
+        }
+      ]
+    },
+    {
+      "input": "<p>no platform message</p>",
+      "output": [
+        {
+          "subject": "(整页扫描兜底)",
+          "sender": "muse (fallback: 发件人未知)",
+          "body": "no platform message",
+          "date_str": "fallback:d11f474c97a31b7b",
+          "ts": null,
+          "layout": "fallback"
+        }
+      ]
+    },
+    {
+      "input": "{\"email\":\"user@icloud.com\",\"message\":{\"sender\":\"noreply@muse.ai\",\"code\":\"654321\",\"receivedAt\":\"2026-01-01T00:00:00Z\"}}",
+      "output": [
+        {
+          "sender": "noreply@muse.ai",
+          "subject": "(4173) 654321",
+          "body": "",
+          "date_str": "2026-01-01T00:00:00Z",
+          "ts": 1767225600.0,
+          "strict_utc": true,
+          "layout": "icloud-4173",
+          "otp": "654321",
+          "uid": "2026-01-01T00:00:00Z:654321"
+        }
+      ]
+    }
+  ]
+}
