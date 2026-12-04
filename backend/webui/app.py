@@ -78,24 +78,12 @@ from backend.webui.schemas import (
 # ════════════════════════ 统计与健康检查 ════════════════════════
 
 
-@app.get("/api/health")
-def health():
-    return {
-        "ok": True,
-        "stats": db.stats(),
-        "invites": db.invite_stats(),
-        "registered": db.registered_stats(),
-    }
-
-
-@app.get("/api/stats")
-def api_stats():
-    return {
-        "ok": True,
-        "stats": db.stats(),
-        "invites": db.invite_stats(),
-        "registered": db.registered_stats(),
-    }
+from backend.webui.routes.system import (
+    health,
+    api_stats,
+    router as _system_router,
+)
+app.include_router(_system_router)
 
 
 # ════════════════════════ 邮箱池管理 ════════════════════════
