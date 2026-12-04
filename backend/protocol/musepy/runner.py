@@ -49,8 +49,9 @@ def _classify_error(exc):
     return "failed"
 
 
-def utc_stamp():
-    return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+from backend.protocol.musepy.batch_storage import (
+    utc_stamp,
+)
 
 
 class BatchRunner:
@@ -233,31 +234,9 @@ class BatchRunner:
         with self._lk:
             self._proxy_claims.discard(line)
 
-    def _save_record(self, rec):
-        path = os.path.join(self.output_dir, rec["email"] + ".json")
-        with self._storage_lk:
-            previous = {}
-            try:
-                with open(path, encoding="utf-8") as stream:
-                    previous = json.load(stream)
-            except (OSError, ValueError):
-                previous = {}
-            merged = {**previous, **rec}
-            for key in ("registered", "own_code"):
-                if previous.get(key) and not rec.get(key):
-                    merged[key] = previous[key]
-            if previous.get("status") == "redeemed":
-                merged["status"] = "redeemed"
-            merged["updated_at"] = utc_stamp()
-            with open(path, "w", encoding="utf-8") as stream:
-                json.dump(merged, stream, ensure_ascii=False, indent=2)
+    from backend.protocol.musepy.batch_storage import _save_record as _save_record
 
-    def _stamp_tried(self, email):
-        with self._storage_lk:
-            self._tried.add(email)
-            if self.tried_file:
-                with open(self.tried_file, "a", encoding="utf-8") as stream:
-                    stream.write(email + "\n")
+    from backend.protocol.musepy.batch_storage import _stamp_tried as _stamp_tried
 
     def _take_code(self):
         with self._codes_lk:
