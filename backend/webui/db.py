@@ -14,78 +14,23 @@ from backend.paths import database_path
 
 DB_PATH = database_path()
 
-_lock = threading.Lock()
+from backend.storage import connection as _connection
+from backend.storage.connection import (
+    _lock,
+    _invite_inflight,
+    _tls,
+    _all_conns,
+    _conn_pool_lock,
+    _transaction,
+    _conn,
+    close_thread_connections,
+    close_connections,
+)
+
+_connection.configure_path(lambda: DB_PATH)
 # 内存中记录每个邀请码当前并发占用数，支持 1 个码 (max_uses=30) 被多个并发 worker 同时安全领用
-_invite_inflight: dict[str, int] = {}
 
-DEFAULT_MAIL_SOURCE = "icloud_relay"
-
-
-_tls = threading.local()
-_all_conns: list[sqlite3.Connection] = []
-_conn_pool_lock = threading.Lock()
-_conn_generation = 0
-
-
-@contextmanager
-def _transaction():
-    """Commit one locked write operation, rolling back any failed statement."""
-    with _conn():
-        yield
-
-
-def _conn() -> sqlite3.Connection:
-    target = str(DB_PATH)
-    with _conn_pool_lock:
-        if getattr(_tls, "generation", -1) != _conn_generation:
-            _tls.conns = {}
-            _tls.generation = _conn_generation
-        cache = _tls.conns
-        con = cache.get(target)
-        if con is None:
-            DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-            con = sqlite3.connect(target, check_same_thread=False, timeout=30)
-            con.row_factory = sqlite3.Row
-            try:
-                con.execute("PRAGMA journal_mode=WAL")
-            except Exception:
-                con.close()
-                raise
-            cache[target] = con
-            _all_conns.append(con)
-        return con
-
-
-def close_thread_connections() -> None:
-    """Release connections owned by the current finished worker only."""
-    with _conn_pool_lock:
-        cache = getattr(_tls, "conns", {})
-        connections = list(cache.values())
-        cache.clear()
-        for connection in connections:
-            if connection in _all_conns:
-                _all_conns.remove(connection)
-    for connection in connections:
-        try:
-            connection.close()
-        except Exception:
-            pass
-
-
-def close_connections() -> None:
-    """关闭所有线程缓存的 SQLite 连接（供测试清理或退出时释放 Windows 文件句柄）。"""
-    global _conn_generation
-    with _conn_pool_lock:
-        _conn_generation += 1
-        conns = list(_all_conns)
-        _all_conns.clear()
-    for c in conns:
-        try:
-            c.close()
-        except Exception:
-            pass
-    if hasattr(_tls, "conns"):
-        _tls.conns.clear()
+from backend.core.config import DEFAULT_MAIL_SOURCE
 
 
 def init_db():
@@ -1087,3 +1032,9 @@ def get_mail_settings() -> dict:
 
 
 init_db()
+
+
+def __getattr__(name):
+    if name == "_conn_generation":
+        return _connection._conn_generation
+    raise AttributeError(name)

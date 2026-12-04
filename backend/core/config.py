@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from typing import Optional
 
+DEFAULT_MAIL_SOURCE = "icloud_relay"
+
 
 @dataclass
 class Config:
