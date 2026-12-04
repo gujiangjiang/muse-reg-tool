@@ -1,5 +1,6 @@
 """SQLite 连接生命周期与号池凭据更新回归。"""
 import threading
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -66,3 +67,21 @@ def test_reimport_updates_credentials_without_reusing_consumed_mailbox(
     assert row[changed_field] == "new-value"
     assert row["status"] == ("available" if status == "failed" else status)
     assert import_credentials()["skipped"] == 1
+
+
+def test_failed_batch_cannot_be_committed_by_next_operation(temporary_database):
+    db = temporary_database
+    connection = db._conn()
+    connection.execute("""
+        CREATE TRIGGER reject_second BEFORE INSERT ON outlook_accounts
+        WHEN NEW.email='second@example.test'
+        BEGIN SELECT RAISE(ABORT, 'injected failure'); END
+    """)
+    connection.commit()
+    with pytest.raises(sqlite3.IntegrityError, match="injected failure"):
+        db.import_accounts("first@example.test----https://relay.example.test/first\n"
+                           "second@example.test----https://relay.example.test/second", kind="icloud_relay")
+    assert not connection.in_transaction
+    db.set_setting("unrelated", "value")
+    with sqlite3.connect(db.DB_PATH) as observer:
+        assert observer.execute("SELECT COUNT(*) FROM outlook_accounts").fetchone()[0] == 0

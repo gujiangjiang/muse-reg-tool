@@ -6,6 +6,7 @@ import re
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -24,6 +25,13 @@ _tls = threading.local()
 _all_conns: list[sqlite3.Connection] = []
 _conn_pool_lock = threading.Lock()
 _conn_generation = 0
+
+
+@contextmanager
+def _transaction():
+    """Commit one locked write operation, rolling back any failed statement."""
+    with _conn():
+        yield
 
 
 def _conn() -> sqlite3.Connection:
@@ -176,7 +184,7 @@ def import_accounts(text: str, kind: str = "") -> dict:
     rows = parse_lines(text, kind)
     now = time.time()
     inserted = updated = skipped = 0
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         for r in rows:
             row_kind = r.get("kind") or kind or DEFAULT_MAIL_SOURCE
@@ -219,7 +227,6 @@ def import_accounts(text: str, kind: str = "") -> dict:
                 updated += 1
             else:
                 skipped += 1
-        con.commit()
     return {"parsed": len(rows), "inserted": inserted, "updated": updated, "skipped": skipped}
 
 
@@ -282,7 +289,7 @@ def claim_account(email: str) -> Optional[dict]:
     email = (email or "").strip().lower()
     if not email:
         return None
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         cur = con.execute(
             "SELECT * FROM outlook_accounts WHERE email=? AND status IN ('available', 'failed')",
@@ -296,7 +303,6 @@ def claim_account(email: str) -> Optional[dict]:
             "WHERE email=? AND status IN ('available', 'failed')",
             (time.time(), email),
         )
-        con.commit()
         if rc.rowcount != 1:
             return None
         return dict(row)
@@ -304,7 +310,7 @@ def claim_account(email: str) -> Optional[dict]:
 
 def claim_next(kind: str = "") -> Optional[dict]:
     k = (kind or "").strip().lower()
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         for _ in range(50):
             if k:
@@ -326,59 +332,54 @@ def claim_next(kind: str = "") -> Optional[dict]:
                 "WHERE email=? AND status='available'",
                 (time.time(), row["email"]),
             )
-            con.commit()
             if rc.rowcount == 1:
                 return dict(row)
         return None
 
 
 def mark_done(email: str) -> None:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         con.execute(
             "UPDATE outlook_accounts SET status='done', finished_at=?, fail_reason=NULL WHERE email=?",
             (time.time(), email.lower()),
         )
-        con.commit()
 
 
 def mark_failed(email: str, reason: str = "") -> None:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         con.execute(
             "UPDATE outlook_accounts SET status='failed', finished_at=?, fail_reason=? WHERE email=?",
             (time.time(), (reason or "")[:500], email.lower()),
         )
-        con.commit()
 
 
 def release_unused(email: str) -> None:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         con.execute(
             "UPDATE outlook_accounts SET status='available', claimed_at=NULL "
             "WHERE email=? AND status='in_use'",
             (email.lower(),),
         )
-        con.commit()
 
 
 def reset_to_available(email: str) -> bool:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         rc = con.execute(
             "UPDATE outlook_accounts SET status='available', claimed_at=NULL, "
             "finished_at=NULL, fail_reason=NULL WHERE lower(email)=lower(?)",
             (email,),
         )
-        con.commit()
         return rc.rowcount > 0
 
 
 def bulk_reset_to_available(emails: list[str]) -> int:
     if not emails:
         return 0
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         rc = con.execute(
             f"UPDATE outlook_accounts SET status='available', claimed_at=NULL, "
@@ -386,23 +387,21 @@ def bulk_reset_to_available(emails: list[str]) -> int:
             f"WHERE lower(email) IN ({','.join(['lower(?)'] * len(emails))})",
             emails,
         )
-        con.commit()
         return rc.rowcount
 
 
 def reset_failed_to_available() -> int:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         rc = con.execute(
             "UPDATE outlook_accounts SET status='available', fail_reason=NULL, "
             "finished_at=NULL WHERE status='failed'"
         )
-        con.commit()
         return rc.rowcount
 
 
 def release_stale_in_use(stale_seconds: float = 1800) -> int:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         cutoff = time.time() - stale_seconds
         rc = con.execute(
@@ -410,15 +409,13 @@ def release_stale_in_use(stale_seconds: float = 1800) -> int:
             "WHERE status='in_use' AND (claimed_at IS NULL OR claimed_at < ?)",
             (cutoff,),
         )
-        con.commit()
         return rc.rowcount
 
 
 def delete_account(email: str) -> bool:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         rc = con.execute("DELETE FROM outlook_accounts WHERE email=?", (email.lower(),))
-        con.commit()
         return rc.rowcount > 0
 
 
@@ -427,13 +424,12 @@ def delete_accounts_by_status(status: str) -> int:
     s = (status or "").strip().lower()
     if s not in valid:
         return 0
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         if s == "all":
             rc = con.execute("DELETE FROM outlook_accounts")
         else:
             rc = con.execute("DELETE FROM outlook_accounts WHERE status=?", (s,))
-        con.commit()
         return rc.rowcount
 
 
@@ -441,14 +437,13 @@ def delete_accounts_by_emails(emails: list[str]) -> int:
     cleaned = [e.strip().lower() for e in (emails or []) if e and e.strip()]
     if not cleaned:
         return 0
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         placeholders = ",".join("?" * len(cleaned))
         rc = con.execute(
             f"DELETE FROM outlook_accounts WHERE email IN ({placeholders})",
             cleaned,
         )
-        con.commit()
         return rc.rowcount
 
 
@@ -495,7 +490,7 @@ def import_invite_codes(text_or_list, max_uses: int = 30, source: str = "manual"
     max_uses = max(1, int(max_uses or 30))
     now = time.time()
     inserted = skipped = 0
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         for c in codes:
             row = con.execute("SELECT code FROM invite_codes WHERE code=?", (c,)).fetchone()
@@ -508,7 +503,6 @@ def import_invite_codes(text_or_list, max_uses: int = 30, source: str = "manual"
                 inserted += 1
             else:
                 skipped += 1
-        con.commit()
     return {"parsed": len(codes), "inserted": inserted, "skipped": skipped}
 
 
@@ -536,7 +530,7 @@ def finish_invite_code(code: str, ok: bool, reason: str = "") -> None:
     if not code:
         return
     now = time.time()
-    with _lock:
+    with _lock, _transaction():
         if code in _invite_inflight:
             _invite_inflight[code] = max(0, _invite_inflight[code] - 1)
             if _invite_inflight[code] == 0:
@@ -565,7 +559,6 @@ def finish_invite_code(code: str, ok: bool, reason: str = "") -> None:
                 "UPDATE invite_codes SET status='invalid', updated_at=?, note=? WHERE code=?",
                 (now, "服务端返回 invalid (邀请码无效)", code),
             )
-        con.commit()
 
 
 def list_invite_codes(status: str = "", limit: int = 100, offset: int = 0) -> list[dict]:
@@ -611,16 +604,14 @@ def invite_stats() -> dict:
 
 
 def delete_invite_codes(codes: Optional[list[str]] = None, status: str = "") -> int:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         if status == "all":
             _invite_inflight.clear()
             rc = con.execute("DELETE FROM invite_codes")
-            con.commit()
             return rc.rowcount
         if status:
             rc = con.execute("DELETE FROM invite_codes WHERE status=?", (status.strip().lower(),))
-            con.commit()
             return rc.rowcount
         cleaned = [c.strip() for c in (codes or []) if c and c.strip()]
         if not cleaned:
@@ -629,13 +620,12 @@ def delete_invite_codes(codes: Optional[list[str]] = None, status: str = "") -> 
             _invite_inflight.pop(c, None)
         placeholders = ",".join("?" * len(cleaned))
         rc = con.execute(f"DELETE FROM invite_codes WHERE code IN ({placeholders})", cleaned)
-        con.commit()
         return rc.rowcount
 
 
 def reset_invite_codes(codes: Optional[list[str]] = None) -> int:
     now = time.time()
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         if codes:
             cleaned = [c.strip() for c in codes if c and c.strip()]
@@ -653,7 +643,6 @@ def reset_invite_codes(codes: Optional[list[str]] = None) -> int:
                 "WHERE status IN ('exhausted', 'invalid') AND used_count < max_uses",
                 (now,),
             )
-        con.commit()
         return rc.rowcount
 
 
@@ -675,7 +664,7 @@ def save_registered(d: dict) -> None:
         return
 
     extra_in = {k: v for k, v in d.items() if k not in _DIRECT_REG_COLS}
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         prev = con.execute("SELECT * FROM registered WHERE email=?", (email,)).fetchone()
         prev_dict = dict(prev) if prev else {}
@@ -728,14 +717,13 @@ def save_registered(d: dict) -> None:
                 prev_dict.get("created_at") or time.time(),
             ),
         )
-        con.commit()
 
 
 def update_live_check(email: str, live_info: dict, own_code: str = "") -> None:
     email = (email or "").strip().lower()
     if not email:
         return
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         row = con.execute("SELECT extra_json, own_code FROM registered WHERE email=?", (email,)).fetchone()
         if not row:
@@ -752,7 +740,6 @@ def update_live_check(email: str, live_info: dict, own_code: str = "") -> None:
             "UPDATE registered SET extra_json=?, own_code=? WHERE email=?",
             (json.dumps(extra, ensure_ascii=False), final_own, email),
         )
-        con.commit()
 
 
 def update_redemption(
@@ -767,7 +754,7 @@ def update_redemption(
     email = (email or "").strip().lower()
     if not email:
         return
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         row = con.execute("SELECT * FROM registered WHERE email=?", (email,)).fetchone()
         if not row:
@@ -782,7 +769,6 @@ def update_redemption(
             "own_code=?, session_token=?, cookie_header=?, device_id=? WHERE email=?",
             (status, final_used, final_own, final_sess, final_cookie, final_vm, email),
         )
-        con.commit()
 
 
 def _registered_where(filt: str) -> str:
@@ -946,10 +932,9 @@ def get_registered(email: str) -> Optional[dict]:
 
 
 def delete_registered(email: str) -> bool:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         rc = con.execute("DELETE FROM registered WHERE email=?", (email.lower(),))
-        con.commit()
         return rc.rowcount > 0
 
 
@@ -957,22 +942,20 @@ def delete_registered_by_emails(emails: list[str]) -> int:
     cleaned = [e.strip().lower() for e in (emails or []) if e and e.strip()]
     if not cleaned:
         return 0
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         placeholders = ",".join("?" * len(cleaned))
         rc = con.execute(
             f"DELETE FROM registered WHERE email IN ({placeholders})",
             cleaned,
         )
-        con.commit()
         return rc.rowcount
 
 
 def delete_all_registered() -> int:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         rc = con.execute("DELETE FROM registered")
-        con.commit()
         return rc.rowcount
 
 
@@ -980,14 +963,13 @@ def delete_all_registered() -> int:
 
 
 def create_run(run_id: str, email: str, log_path: str) -> None:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         con.execute(
             "INSERT INTO runs(run_id, email, status, stage, started_at, log_path) "
             "VALUES (?, ?, 'running', 'initialized', ?, ?)",
             (run_id, email.lower(), time.time(), log_path),
         )
-        con.commit()
 
 
 def finish_run(
@@ -998,7 +980,7 @@ def finish_run(
     stage: str = "",
     email: str = "",
 ) -> None:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         if email:
             con.execute(
@@ -1010,7 +992,6 @@ def finish_run(
                 "UPDATE runs SET status=?, stage=?, finished_at=?, error=?, error_category=? WHERE run_id=?",
                 (status, stage or None, time.time(), (error or "")[:500], category or None, run_id),
             )
-        con.commit()
 
 
 def get_run(run_id: str) -> Optional[dict]:
@@ -1036,14 +1017,13 @@ def get_setting(key: str, default: str = "") -> str:
 
 
 def set_setting(key: str, value) -> None:
-    with _lock:
+    with _lock, _transaction():
         con = _conn()
         con.execute(
             "INSERT INTO settings(key, value) VALUES (?, ?) "
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             (key, str(value)),
         )
-        con.commit()
 
 
 def get_mail_config() -> dict:
