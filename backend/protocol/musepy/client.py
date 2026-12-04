@@ -287,76 +287,17 @@ class MuseClient:
             raise MuseError(f"accept-tos {r.status_code}: {r.text[:200]}")
         return r
 
-    def invite(self):
-        return self.s.get(
-            BASE + "/api/hatch/invite",
-            impersonate=self.fp,
-            headers=self._h(HEADERS_GET),
-        )
-
-    def is_live(self):
-        try:
-            return self.invite().status_code == 200
-        except Exception:
-            return False
-
     def wake_vm(self):
-        r = self.s.get(
-            BASE + "/?aymh_complete=1",
-            impersonate=self.fp,
-            headers=self._h(HEADERS_HTML, {"sec-fetch-site": "same-origin", "referer": BASE + "/"}),
-        )
-        m = re.search(r'vmId[\\"]*:[\\"]*([0-9a-fA-F-]{36})', r.text)
-        if not m:
-            return None
-        vm_id = m.group(1)
-        self.s.post(
-            BASE + "/api/hatch/vm/wake",
-            impersonate=self.fp,
-            headers=self._h(HEADERS_JSON),
-            data=json.dumps({
-                "vm_id": vm_id,
-                "retry_count": 0,
-                "connect_attempt_id": _uuid(),
-                "wake_trigger": "mount",
-                "open_id": _uuid(),
-                "away_ms": 0,
-            }, separators=(",", ":")),
-        )
-        return vm_id
+        from .hatch import wake_vm
+        return wake_vm(self, _uuid)
 
-    def stateful_sharing(self):
-        return self.s.post(
-            BASE + "/api/hatch/stateful-sharing",
-            impersonate=self.fp,
-            headers=self._h(HEADERS_JSON),
-            data="",
-        )
-
-    # ---------- 兑换 ----------
-
-    def redeem(self, code):
-        r = self.s.post(
-            BASE + "/api/hatch/invite-code/redeem",
-            impersonate=self.fp,
-            headers=self._h(HEADERS_JSON),
-            data=json.dumps({"code": code, "supportsRedemptionStatus": True}, separators=(",", ":")),
-        )
-        data = self._json(r)
-        if r.status_code == 200 and isinstance(data, dict) and data.get("success") is True:
-            return True, "redeemed"
-        return False, (data.get("reason") if isinstance(data, dict) else None) or f"http-{r.status_code}"
-
-    def scratch_code(self):
-        r = self.s.post(
-            BASE + "/api/hatch/invite",
-            impersonate=self.fp,
-            headers=self._h(HEADERS_JSON),
-            data="",
-        )
-        if r.status_code != 200:
-            return None
-        return self._json(r).get("code")
+    from backend.protocol.musepy.hatch import (
+        invite as invite,
+        is_live as is_live,
+        stateful_sharing as stateful_sharing,
+        redeem as redeem,
+        scratch_code as scratch_code,
+    )
 
 
 def _uuid():
